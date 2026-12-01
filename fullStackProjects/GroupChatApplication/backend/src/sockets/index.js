@@ -29,7 +29,6 @@ export const setupSockets = (io) => {
     // Standard handlers (join rooms, typing, etc.)
     connectionHandler(io, socket);
 
-    // 👇 THIS IS THE MISSING PIECE 👇
     // Handle request to check a specific user's status
     socket.on("check_user_status", ({ userId: targetId }, callback) => {
       if (callback) {
