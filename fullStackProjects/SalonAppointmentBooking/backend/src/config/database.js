@@ -12,14 +12,6 @@ const db = new Sequelize(process.env.DATABASE_URL, {
   },
 });
 
-(async () => {
-  try {
-    await db.authenticate();
-    console.log("Database Connected Successfully!");
-  } catch (error) {
-    console.error("Database Connection Failed:", error.message);
-    throw error;
-  }
-})();
+
 
 module.exports = db;
