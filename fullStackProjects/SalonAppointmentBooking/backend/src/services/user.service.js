@@ -35,15 +35,15 @@ const updateUser = async (userId, payload) => {
   const name = payload.name;
   const phone = payload.phone;
 
-  if (name && name.trim() < 2) {
+  if (name !== undefined && name.trim().length < 2) {
     throw new ApiError(
       400,
       "VALIDATION_ERROR",
-      "Name should atleast have 2 letters",
+      "Name must be at least 2 characters",
     );
   }
 
-  if (name !== undefined) user.name = name;
+  if (name !== undefined) user.name = name.trim();
   if (phone !== undefined) user.phone = phone;
 
   await user.save();
@@ -64,11 +64,11 @@ const changePassword = async (userId, { currentPassword, newPassword }) => {
     throw new ApiError(400, "VALIDATION_ERROR", "creadentials are invalid");
   }
 
-  if (newPassword < 6) {
+  if (!newPassword || newPassword.length < 6) {
     throw new ApiError(
       400,
       "VALIDATION_ERROR",
-      "password must be atleast 6 digits long",
+      "Password must be at least 6 characters",
     );
   }
 

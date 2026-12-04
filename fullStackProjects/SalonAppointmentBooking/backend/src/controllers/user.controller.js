@@ -37,7 +37,7 @@ const changePassword = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: "user password changed successfully",
+      message: result.message,
     });
   } catch (err) {
     next(err);

@@ -1,3 +1,5 @@
+"use strict";
+
 // External imports
 const bcrypt = require("bcrypt");
 
@@ -14,50 +16,20 @@ const {
 const { Users, RefreshToken } = require("../models");
 
 /**
- * Registers a new user in the system.
- * @param {Object} payload - The user registration data.
+ * Auth service — assumes all input has been validated and normalized
+ * by src/validators/auth.validator.js before reaching these functions.
+ */
+
+/**
+ * Registers a new user.
+ * @param {Object} payload - Validated registration data.
  */
 const registerUser = async (payload) => {
   const { name, email, phone, password } = payload;
 
-  // Check required fields
-  if (!name || !email || !password) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Name, email, and password are required fields.",
-    );
-  }
-
-  // Normalize email to avoid duplicate accounts with different casing
-  const normalizedEmail = email.toLowerCase().trim();
-
-  // Validate email format
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-    throw new ApiError(400, "VALIDATION_ERROR", "Invalid email format.");
-  }
-
-  // Validate password length
-  if (password.length < 6) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Password must be at least 6 characters long.",
-    );
-  }
-
-  // Validate name length
-  if (name.length < 2) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Name must be at least 2 characters long.",
-    );
-  }
-
   // Check if the user already exists
   const existingUser = await Users.findOne({
-    where: { email: normalizedEmail },
+    where: { email },
   });
 
   if (existingUser) {
@@ -77,7 +49,7 @@ const registerUser = async (payload) => {
   try {
     user = await Users.create({
       name,
-      email: normalizedEmail,
+      email,
       phone,
       password: hashedPassword,
     });
@@ -104,27 +76,13 @@ const registerUser = async (payload) => {
 };
 
 /**
- * Logs in a user by verifying their credentials and generating tokens.
- * @param {Object} payload - The user login data.
- * @param {string} payload.email - The user's email.
- * @param {string} payload.password - The user's password.
+ * Logs in a user and generates authentication tokens.
+ * @param {Object} payload - Validated login data.
  */
 const loginUser = async ({ email, password }) => {
-  // Check required fields
-  if (!email || !password) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Email and password are required.",
-    );
-  }
-
-  // Normalize email before searching
-  const normalizedEmail = email.toLowerCase().trim();
-
   // Find the user in the database
   const user = await Users.findOne({
-    where: { email: normalizedEmail },
+    where: { email },
   });
 
   if (!user) {
@@ -155,7 +113,7 @@ const loginUser = async ({ email, password }) => {
     );
   }
 
-  // Generate a short-lived access token
+  // Generate an access token
   const accessToken = generateAccessToken({
     id: user.id,
     email: user.email,
@@ -199,17 +157,15 @@ const loginUser = async ({ email, password }) => {
  * @param {string} rawRefreshToken - The refresh token provided by the client.
  */
 const refreshTokenRotate = async (rawRefreshToken) => {
-  // Check if a refresh token was provided
-  if (!rawRefreshToken) {
-    throw new ApiError(400, "VALIDATION_ERROR", "Refresh token is required.");
-  }
-
   // Hash the received token to find its database record
   const refreshTokenHash = hashRefreshToken(rawRefreshToken);
 
   // Find a token that has not been revoked
   const existingToken = await RefreshToken.findOne({
-    where: { tokenHash: refreshTokenHash, revokedAt: null },
+    where: {
+      tokenHash: refreshTokenHash,
+      revokedAt: null,
+    },
   });
 
   if (!existingToken) {
@@ -249,7 +205,7 @@ const refreshTokenRotate = async (rawRefreshToken) => {
     );
   }
 
-  // Revoke the old refresh token before issuing a new one
+  // Revoke the old refresh token
   existingToken.revokedAt = new Date();
   await existingToken.save();
 
@@ -325,7 +281,7 @@ const logoutUser = async (rawRefreshToken) => {
     };
   }
 
-  // Revoke the refresh token to prevent future use
+  // Revoke the refresh token
   existingToken.revokedAt = new Date();
   await existingToken.save();
 

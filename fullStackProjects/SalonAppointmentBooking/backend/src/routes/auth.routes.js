@@ -1,45 +1,33 @@
 const express = require("express");
+
+// Import authentication controllers and validation middleware
 const authController = require("../controllers/auth.controller");
-const requireAuth = require("../middlewares/auth.middleware");
-const requireRole = require("../middlewares/role.middleware");
+const validate = require("../middlewares/validate.middleware");
+
+// Import Zod validation schemas
+const {
+  refreshTokenSchema,
+  registerSchema,
+  loginSchema,
+  logoutSchema,
+} = require("../validators/auth.validator");
 
 const router = express.Router();
 
-router.post("/register", authController.registerUser);
+// Register a new user after validating registration data
+router.post("/register", validate(registerSchema), authController.registerUser);
 
-router.post("/login", authController.loginUser);
+// Authenticate user and generate access and refresh tokens
+router.post("/login", validate(loginSchema), authController.loginUser);
 
-router.post("/refresh-token", authController.refreshTokenRotate);
-
-router.post("/logout", authController.logoutUser);
-
-router.get("/me", requireAuth, (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "You are authenticated",
-    data: req.user,
-  });
-});
-
-router.get("/me/admin", requireAuth, requireRole("ADMIN"), (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Welcome Admin",
-    data: req.user,
-  });
-});
-
-router.get(
-  "/me/staff-or-admin",
-  requireAuth,
-  requireRole("ADMIN", "STAFF"),
-  (req, res) => {
-    res.status(200).json({
-      success: true,
-      message: "welcome, Staff Member",
-      data: req.user,
-    });
-  },
+// Verify the refresh token and generate new tokens
+router.post(
+  "/refresh",
+  validate(refreshTokenSchema),
+  authController.refreshTokenRotate,
 );
+
+// Revoke the refresh token and log out the user
+router.post("/logout", validate(logoutSchema), authController.logoutUser);
 
 module.exports = router;
