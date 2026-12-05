@@ -30,8 +30,8 @@ export default function AccountPage() {
           Welcome, {user.name}
         </h1>
         <p className="mt-3 text-sm text-charcoal/60">
-          Your account is ready. Manage your upcoming appointments, view your
-          booking history, and update your preferences below.
+          Your account is active. Update your profile details or manage your
+          password using the cards below.
         </p>
       </Card>
 

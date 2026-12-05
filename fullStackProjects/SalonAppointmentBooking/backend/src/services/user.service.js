@@ -1,18 +1,32 @@
-//external imports
+"use strict";
+
+// External imports
 const bcrypt = require("bcrypt");
 
-//local imports
+// Local imports
 const ApiError = require("../utils/ApiError");
-const { Users, RefreshToken } = require("../models/index");
 
+// Models
+const { Users, RefreshToken } = require("../models");
+
+/**
+ * User service — assumes all input has been validated and normalized
+ * by src/validators/user.validator.js before reaching these functions.
+ */
+
+/**
+ * Fetches the current user's profile.
+ * @param {number} userId - The user's ID.
+ */
 const getCurrentUser = async (userId) => {
-  // Fetch the user from the database
+  // Find the user in the database
   const user = await Users.findByPk(userId);
 
   if (!user) {
     throw new ApiError(404, "USER_NOT_FOUND", "User not found");
   }
 
+  // Return safe user details
   return {
     id: user.id,
     name: user.name,
@@ -24,30 +38,26 @@ const getCurrentUser = async (userId) => {
   };
 };
 
+/**
+ * Updates the user's profile.
+ * @param {number} userId - The user's ID.
+ * @param {Object} payload - Validated profile data.
+ */
 const updateUser = async (userId, payload) => {
+  // Find the user in the database
   const user = await Users.findByPk(userId);
 
   if (!user) {
     throw new ApiError(404, "USER_NOT_FOUND", "User not found");
   }
 
-  //validate the payload
-  const name = payload.name;
-  const phone = payload.phone;
-
-  if (name !== undefined && name.trim().length < 2) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Name must be at least 2 characters",
-    );
-  }
-
-  if (name !== undefined) user.name = name.trim();
-  if (phone !== undefined) user.phone = phone;
+  // Update only the fields provided in the request
+  if (payload.name !== undefined) user.name = payload.name;
+  if (payload.phone !== undefined) user.phone = payload.phone;
 
   await user.save();
 
+  // Return updated user details
   return {
     id: user.id,
     name: user.name,
@@ -59,52 +69,38 @@ const updateUser = async (userId, payload) => {
   };
 };
 
+/**
+ * Changes the user's password.
+ * @param {number} userId - The user's ID.
+ * @param {Object} payload - Validated password data.
+ */
 const changePassword = async (userId, { currentPassword, newPassword }) => {
-  if (!currentPassword || !newPassword) {
-    throw new ApiError(400, "VALIDATION_ERROR", "creadentials are invalid");
-  }
-
-  if (!newPassword || newPassword.length < 6) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Password must be at least 6 characters",
-    );
-  }
-
-  if (currentPassword === newPassword) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "New password must be different from current password",
-    );
-  }
-
-  //find the user
+  // Find the user in the database
   const user = await Users.findByPk(userId);
 
   if (!user) {
     throw new ApiError(404, "USER_NOT_FOUND", "User not found");
   }
 
-  const valid = await bcrypt.compare(currentPassword, user.password);
+  // Verify the current password
+  const isPasswordValid = await bcrypt.compare(currentPassword, user.password);
 
-  if (!valid) {
+  if (!isPasswordValid) {
     throw new ApiError(
       401,
       "INVALID_CREDENTIALS",
-      "current password is incorrect",
+      "Current password is incorrect",
     );
   }
 
+  // Hash the new password before saving it
   const newPasswordHash = await bcrypt.hash(newPassword, 10);
 
-  //update password
   user.password = newPasswordHash;
 
   await user.save();
 
-  //revoke all refresh token for that user
+  // Revoke all active refresh tokens to log out other sessions
   await RefreshToken.update(
     {
       revokedAt: new Date(),

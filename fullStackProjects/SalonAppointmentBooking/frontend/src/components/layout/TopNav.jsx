@@ -10,9 +10,14 @@ export default function TopNav() {
         {/* Brand */}
         <Link
           to="/"
-          className="font-serif font-bold tracking-tight text-2xl leading-none text-charcoal transition-opacity hover:opacity-80"
+          className="flex items-center gap-2.5 font-serif font-bold tracking-tight text-2xl leading-none text-charcoal transition-opacity hover:opacity-80"
         >
-          Blissora
+          <img
+            src="/BlissoraLogo.png"
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-full"
+          />
+          <span>Blissora</span>
         </Link>
 
         {/* Right side */}

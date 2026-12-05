@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import Card from "../shared/Card";
 
 export default function BookingMockup() {
@@ -12,9 +13,11 @@ export default function BookingMockup() {
             <p className="font-serif text-lg text-charcoal">Your next visit</p>
             <p className="text-sm text-charcoal/60">Friday, Oct 24 · 2:00 PM</p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-cream">
-            <span className="font-serif text-lavender">B</span>
-          </div>
+          <img
+            src="/BlissoraLogo.png"
+            alt="Blissora"
+            className="h-10 w-10 shrink-0 rounded-full"
+          />
         </div>
 
         <div className="py-6 space-y-4">
@@ -48,9 +51,12 @@ export default function BookingMockup() {
 
           <div className="h-px w-full bg-charcoal/5"></div>
 
-          <button className="w-full rounded-lg bg-lavender/10 py-3 text-sm font-medium text-lavender transition-colors hover:bg-lavender/20">
+          <Link
+            to="/login"
+            className="block w-full rounded-lg bg-lavender/10 py-3 text-center text-sm font-medium text-lavender transition-colors hover:bg-lavender/20"
+          >
             Manage Booking
-          </button>
+          </Link>
         </div>
       </Card>
     </div>

@@ -1,3 +1,4 @@
+import LandingPreloader from "../components/landing/LandingPreloader";
 import HeroSection from "../components/landing/HeroSection";
 import FloatingBanner from "../components/landing/FloatingBanner";
 import FeatureTabs from "../components/landing/FeatureTabs";
@@ -9,6 +10,7 @@ import FAQSection from "../components/landing/FAQSection";
 export default function LandingPage() {
   return (
     <div className="overflow-hidden bg-cream">
+      <LandingPreloader />
       <HeroSection />
       <FloatingBanner />
       <FeatureTabs />

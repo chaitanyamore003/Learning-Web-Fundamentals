@@ -1,11 +1,12 @@
 require("dotenv").config();
-const { RefreshToken, sequelize } = require("./src/models");
+
+const { Service, sequelize } = require("./src/models");
 
 (async () => {
   try {
     await sequelize.authenticate();
-    const count = await RefreshToken.count();
-    console.log("RefreshToken count:", count);
+
+    console.log("Service count:", await Service.count());
     console.log("Model loaded successfully");
   } catch (err) {
     console.error(err);

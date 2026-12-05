@@ -12,9 +12,9 @@ import GuestOnly from "./components/auth/GuestOnly";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
-import AccountPage from "./pages/ui/AccountPage";
-import ProfilePage from "./pages/ui/ProfilePage";
-import PasswordPage from "./pages/auth/PasswordPage";
+import AccountPage from "./pages/account/AccountPage";
+import ProfilePage from "./pages/account/ProfilePage";
+import PasswordPage from "./pages/account/PasswordPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 export default function App() {

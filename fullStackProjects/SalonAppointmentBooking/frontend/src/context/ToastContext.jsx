@@ -34,10 +34,10 @@ export function ToastProvider({ children }) {
 
   /**
    * showToast(message, type)
-   *   type: "success" | "error"   (defaults to "success")
+   *   type: "success" | "info" | "error"   (defaults to "success")
    *
-   * Success → white card, lavender left border, lavender check icon.
-   * Error   → white card, charcoal/30 left border, charcoal/60 warning icon.
+   * Success / Info → white card, lavender left border, lavender icon.
+   * Error          → white card, charcoal/30 left border, charcoal/60 warning icon.
    * Auto-dismisses in 5s. Keeps at most 3 toasts; oldest drops off.
    */
   const showToast = useCallback(
@@ -106,7 +106,13 @@ function ToastCard({ toast, onDismiss }) {
       }`}
     >
       <span className="mt-0.5 shrink-0">
-        {isError ? <WarningIcon /> : <CheckIcon />}
+        {isError ? (
+          <WarningIcon />
+        ) : toast.type === "info" ? (
+          <InfoIcon />
+        ) : (
+          <CheckIcon />
+        )}
       </span>
 
       <p className="flex-1 text-sm leading-snug text-charcoal break-words">
@@ -156,6 +162,26 @@ function CheckIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      className="h-5 w-5 text-lavender"
+      aria-hidden="true"
+    >
+      <circle cx="10" cy="10" r="9" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M10 9v5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <circle cx="10" cy="6.25" r="0.9" fill="currentColor" />
     </svg>
   );
 }

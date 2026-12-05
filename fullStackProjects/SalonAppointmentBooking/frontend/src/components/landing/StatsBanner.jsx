@@ -1,21 +1,21 @@
 const STATS = [
   {
     value: "+26%",
-    label: "More repeat visits",
+    label: "Retention goal",
     description:
-      "Clients rebook their favourite salon and spa treatments faster with one-tap scheduling.",
+      "Built to increase client retention by 26% through effortless online rebooking.",
   },
   {
     value: "$1.4K",
-    label: "Time & value saved",
+    label: "Efficiency potential",
     description:
-      "Streamlined reminders and instant confirmations keep every appointment running smoothly.",
+      "Designed to streamline studio workflows and reduce missed-appointment overhead.",
   },
   {
-    value: "98%",
-    label: "On-time arrival rate",
+    value: "24/7",
+    label: "Always-on scheduling",
     description:
-      "Clear booking summaries and automated reminders help guests arrive relaxed and prepared.",
+      "Streamlined scheduling for modern salons, accessible anytime on desktop or mobile.",
   },
 ];
 

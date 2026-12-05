@@ -42,14 +42,14 @@ const TABS = [
     body: "Know the full service duration and price before you arrive. Manage digital receipts, gratuity preferences, and saved payment methods securely from your account.",
     cta: "Create your account",
     mockup: {
-      title: "Visit Summary",
-      subtitle: "Receipt #BL-4092",
+      title: "Sample Visit Summary",
+      subtitle: "Preview Checkout",
       items: [
         { name: "Signature Facial", meta: "60 min session", status: "$120.00", highlight: true },
         { name: "Hydrating Eye Mask", meta: "Add-on treatment", status: "$25.00", highlight: false },
         { name: "Studio Wellness Fee", meta: "Included amenities", status: "$0.00", highlight: false },
       ],
-      summaryLabel: "Total due at studio",
+      summaryLabel: "Estimated total at studio",
       summaryValue: "$145.00",
     },
   },

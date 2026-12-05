@@ -38,11 +38,11 @@ export default function HeroSection() {
 
           <div className="mt-10 flex items-center gap-6 border-t border-charcoal/10 pt-6">
             <span className="font-serif text-3xl font-bold tracking-tight text-charcoal">
-              10K+
+              24/7
             </span>
             <p className="max-w-xs text-xs leading-relaxed text-charcoal/60">
-              Salon, spa, and wellness appointments booked effortlessly through
-              Blissora every month.
+              Streamlined self-care scheduling built to replace back-and-forth
+              salon phone calls.
             </p>
           </div>
         </div>
@@ -106,7 +106,7 @@ export default function HeroSection() {
                   Verified specialists
                 </p>
                 <p className="text-xs text-charcoal/60">
-                  4.9 avg. client rating
+                  Curated stylist &amp; spa profiles
                 </p>
               </div>
             </div>

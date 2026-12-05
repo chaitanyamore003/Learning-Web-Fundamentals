@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import TopNav from "../components/ui/TopNav";
+import TopNav from "../components/layout/TopNav";
 
 const TABS = [
   { to: "/account", label: "Overview", end: true },
