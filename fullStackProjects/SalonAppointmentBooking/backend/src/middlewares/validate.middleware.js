@@ -45,7 +45,20 @@ const validateQuery = (schema) => {
   };
 };
 
+// Validate URL parameters
+const validateParams = (schema) => {
+  return (req, res, next) => {
+    try {
+      req.validatedParams = validateData(schema, req.params);
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+};
+
 module.exports = {
   validateBody,
   validateQuery,
+  validateParams,
 };

@@ -6,8 +6,14 @@ const express = require("express");
 const serviceController = require("../controllers/service.controller");
 
 // Import validation middleware and schema
-const {validateQuery} = require("../middlewares/validate.middleware");
-const { listServicesQuerySchema } = require("../validators/service.validator");
+const {
+  validateQuery,
+  validateParams,
+} = require("../middlewares/validate.middleware");
+const {
+  listServicesQuerySchema,
+  serviceIdSchema,
+} = require("../validators/service.validator");
 
 const router = express.Router();
 
@@ -28,6 +34,10 @@ router.get("/categories", serviceController.listCategoriesController);
 
 // GET /services/:id
 // Fetch a particular service by ID
-router.get("/:id", serviceController.getServiceByIdController);
+router.get(
+  "/:id",
+  validateParams(serviceIdSchema),
+  serviceController.getServiceByIdController,
+);
 
 module.exports = router;
