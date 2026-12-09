@@ -1,23 +1,21 @@
 import { useEffect, useState } from "react";
 
 const SESSION_KEY = "blissora_preloader_seen";
-const HOLD_DURATION_MS = 2500;
-const FADE_DURATION_MS = 950;
+
+const HOLD_DURATION_MS = 2000;
+const FADE_DURATION_MS = 1000;
 
 function shouldShowPreloader() {
   if (typeof window === "undefined") return false;
+
   try {
-    if (window.sessionStorage.getItem(SESSION_KEY) === "1") {
-      return false;
-    }
-    if (
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      window.sessionStorage.setItem(SESSION_KEY, "1");
-      return false;
-    }
-    return true;
+    const alreadySeen = window.sessionStorage.getItem(SESSION_KEY) === "1";
+
+    const reducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    )?.matches;
+
+    return !alreadySeen && !reducedMotion;
   } catch {
     return false;
   }
@@ -28,29 +26,60 @@ export default function LandingPreloader() {
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
-    if (!visible) return undefined;
+    if (!visible) return;
 
     try {
       window.sessionStorage.setItem(SESSION_KEY, "1");
     } catch {
-      // Ignore storage access failures in restricted environments
+      // Continue gracefully if session storage is unavailable.
     }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
 
     const exitTimer = window.setTimeout(() => {
       setExiting(true);
     }, HOLD_DURATION_MS);
 
-    const unmountTimer = window.setTimeout(() => {
+    const removeTimer = window.setTimeout(() => {
       setVisible(false);
     }, HOLD_DURATION_MS + FADE_DURATION_MS);
 
+    // Never make users wait unnecessarily.
+    function dismissPreloader() {
+      setVisible(false);
+    }
+
+    const motionPreference = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    );
+
+    function handleMotionChange(event) {
+      if (event.matches) {
+        dismissPreloader();
+      }
+    }
+
+    window.addEventListener("pointerdown", dismissPreloader, true);
+
+    window.addEventListener("keydown", dismissPreloader, true);
+
+    document.addEventListener("focusin", dismissPreloader, true);
+
+    window.addEventListener("scroll", dismissPreloader, true);
+
+    motionPreference?.addEventListener?.("change", handleMotionChange);
+
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.clearTimeout(exitTimer);
-      window.clearTimeout(unmountTimer);
+      window.clearTimeout(removeTimer);
+
+      window.removeEventListener("pointerdown", dismissPreloader, true);
+
+      window.removeEventListener("keydown", dismissPreloader, true);
+
+      document.removeEventListener("focusin", dismissPreloader, true);
+
+      window.removeEventListener("scroll", dismissPreloader, true);
+
+      motionPreference?.removeEventListener?.("change", handleMotionChange);
     };
   }, [visible]);
 
@@ -58,55 +87,139 @@ export default function LandingPreloader() {
 
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-label="Loading Blissora"
+      aria-hidden="true"
       className={[
-        "fixed inset-0 z-50 flex flex-col items-center justify-center bg-cream px-6 transition-all duration-[950ms] ease-out",
-        exiting ? "pointer-events-none scale-[1.02] opacity-0" : "opacity-100",
+        "pointer-events-none fixed inset-0 z-50",
+        "flex select-none items-center justify-center",
+        "overflow-hidden bg-canvas px-6",
+        "transition-opacity duration-300 ease-out",
+        "motion-reduce:transition-none",
+        exiting ? "opacity-0" : "opacity-100",
       ].join(" ")}
     >
-      {/* Ambient soft lavender glow */}
+      {/* Minimal editorial framing */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute h-72 w-72 rounded-full bg-lavender/15 blur-3xl animate-preloader-pulse"
-      />
+        className="
+          absolute inset-x-0 top-0
+          mx-auto flex max-w-[90rem]
+          items-center justify-between
+          px-6 py-8 sm:px-10 sm:py-10
+        "
+      >
+        <span
+          className="
+            text-[10px] font-medium uppercase
+            tracking-eyebrow text-muted
+          "
+        >
+          Beauty &amp; wellness
+        </span>
 
-      <div className="relative flex flex-col items-center">
-        {/* Blissora emblem with soft halo */}
-        <div className="relative flex h-24 w-24 items-center justify-center">
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 rounded-full bg-lavender/15 blur-md animate-preloader-pulse"
+        <span
+          className="
+            text-[10px] font-semibold uppercase
+            tracking-eyebrow text-brand
+          "
+        >
+          Blissora
+        </span>
+      </div>
+
+      {/* Central brand identity */}
+      <div className="relative flex flex-col items-center text-center">
+        {/* Brand emblem */}
+        <div
+          className="
+            flex h-20 w-20 items-center
+            justify-center rounded-full
+            border border-line bg-surface
+            p-2 sm:h-24 sm:w-24
+          "
+        >
+          <img
+            src="/BlissoraLogo.png"
+            alt=""
+            width={80}
+            height={80}
+            fetchPriority="high"
+            className="
+              h-full w-full rounded-full
+              object-contain
+            "
+          />
+        </div>
+
+        {/* Wordmark */}
+        <div className="mt-6">
+          <p
+            className="
+              font-display text-[40px]
+              font-extrabold leading-none
+              tracking-[-0.06em] text-ink
+              sm:text-[48px]
+            "
+          >
+            Blissora
+            <span className="text-brand">.</span>
+          </p>
+
+          <p
+            className="
+              mt-4 font-editorial text-2xl
+              font-medium italic leading-tight
+              text-brand sm:text-[28px]
+            "
+          >
+            A little time for yourself.
+          </p>
+        </div>
+
+        {/* Understated brand accent */}
+        <div className="mt-8 flex items-center gap-2">
+          <span className="h-px w-9 bg-brand-accent/60" />
+
+          <span
+            className="
+              h-1.5 w-1.5 rotate-45
+              rounded-[1px] bg-brand
+            "
           />
 
-          <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-white p-1.5 shadow-lg ring-1 ring-charcoal/10 animate-preloader-logo">
-            <img
-              src="/BlissoraLogo.png"
-              alt="Blissora"
-              className="h-full w-full rounded-full"
-            />
-          </div>
+          <span className="h-px w-9 bg-brand-accent/60" />
         </div>
+      </div>
 
-        {/* Wordmark & tagline */}
-        <div className="mt-5 text-center animate-fade-in-up">
-          <p className="font-serif text-3xl font-bold tracking-tight text-charcoal">
-            Blissora
-          </p>
-          <p className="mt-1.5 text-xs font-medium uppercase tracking-[0.22em] text-charcoal/50">
-            A little bliss, a lot of beauty
-          </p>
-        </div>
-
-        {/* Animated loading bar below logo */}
+      {/* Bottom editorial signature */}
+      <div
+        className="
+          absolute inset-x-0 bottom-0
+          mx-auto max-w-[90rem]
+          px-6 pb-8 sm:px-10 sm:pb-10
+        "
+      >
         <div
-          aria-hidden="true"
-          className="relative mt-8 h-1.5 w-48 overflow-hidden rounded-full bg-charcoal/10"
+          className="
+            flex items-center justify-between
+            gap-4 border-t border-line pt-5
+          "
         >
-          <div className="relative h-full w-full overflow-hidden rounded-full bg-lavender animate-preloader-progress">
-            <div className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/50 to-transparent animate-preloader-shimmer" />
-          </div>
+          <span
+            className="
+              text-[10px] font-medium uppercase
+              tracking-eyebrow text-muted
+            "
+          >
+            The art of self-care
+          </span>
+
+          <span
+            className="
+              text-[10px] font-medium uppercase
+              tracking-eyebrow text-muted
+            "
+          >
+            On your terms.
+          </span>
         </div>
       </div>
     </div>

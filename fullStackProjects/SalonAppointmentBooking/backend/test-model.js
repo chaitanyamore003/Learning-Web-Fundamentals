@@ -1,16 +1,22 @@
 require("dotenv").config();
-
-const { Service, sequelize } = require("./src/models");
+const { Staff, Service } = require("./src/models");
 
 (async () => {
   try {
-    await sequelize.authenticate();
-
-    console.log("Service count:", await Service.count());
-    console.log("Model loaded successfully");
+    // These should just not throw — we're proving association methods exist
+    console.log(
+      "Staff.getServices:",
+      typeof Staff.prototype.getServices === "function",
+    );
+    console.log(
+      "Staff.setServices:",
+      typeof Staff.prototype.setServices === "function",
+    );
+    console.log(
+      "Service.getStaff:",
+      typeof Service.prototype.getStaff === "function",
+    );
   } catch (err) {
     console.error(err);
-  } finally {
-    await sequelize.close();
   }
 })();

@@ -2,160 +2,291 @@ import { Link } from "react-router-dom";
 
 const QUICK_LINKS = [
   { label: "Home", to: "/" },
-  { label: "Features", to: "/#features" },
-  { label: "Categories", to: "/#categories" },
-  { label: "Sign In", to: "/login" },
+  { label: "Explore treatments", to: "/#categories" },
+  { label: "How it works", to: "/#features" },
+  { label: "Sign in", to: "/login" },
+  { label: "Create an account", to: "/register" },
 ];
 
 const SOCIAL_LINKS = [
   {
     label: "GitHub",
     href: "https://github.com/chaitanyamore003",
-    icon: (
-      <svg
-        className="h-4 w-4"
-        fill="currentColor"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <path
-          fillRule="evenodd"
-          d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-          clipRule="evenodd"
-        />
-      </svg>
-    ),
   },
   {
     label: "LinkedIn",
     href: "https://www.linkedin.com/in/chaitanya-more-472203244/",
-    icon: (
-      <svg
-        className="h-4 w-4"
-        fill="currentColor"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <path
-          fillRule="evenodd"
-          d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"
-          clipRule="evenodd"
-        />
-      </svg>
-    ),
   },
   {
-    label: "Project",
-    href: "https://github.com/chaitanyamore/blissora", // Update with your actual repo URL
-    icon: (
-      <svg
-        className="h-4 w-4"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
-        />
-      </svg>
-    ),
+    label: "Project repository",
+    href: "https://github.com/chaitanyamore/blissora",
   },
 ];
 
+const FOCUS_CLASSES = `
+  rounded-sm focus-visible:outline-none
+  focus-visible:ring-2 focus-visible:ring-brand-accent
+  focus-visible:ring-offset-4 focus-visible:ring-offset-ink
+`;
+
+const LINK_CLASSES = `
+  ${FOCUS_CLASSES}
+  group inline-flex min-h-9 items-center gap-2
+  text-sm leading-6 text-white/70
+  transition-colors duration-200
+  hover:text-white
+  motion-reduce:transition-none
+`;
+
+function FooterIcon({ name, className = "h-4 w-4" }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {name === "external" && <path d="M7 17 17 7M7 7h10v10" />}
+
+      {name === "arrow" && <path d="M4 12h16m-6-6 6 6-6 6" />}
+
+      {name === "sparkle" && (
+        <>
+          <path d="M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8L12 2Z" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function FooterHeading({ children }) {
+  return (
+    <h2
+      className="
+        mb-4 font-sans text-[13px]
+        font-semibold tracking-wide text-white
+        sm:mb-5
+      "
+    >
+      {children}
+    </h2>
+  );
+}
+
 export default function Footer() {
   return (
-    <footer className="border-t border-charcoal/10 bg-white">
-      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-        {/* 3-Column Layout */}
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-3">
-          {/* Column 1: Brand + tagline */}
-          <div className="sm:col-span-1">
+    <footer className="bg-ink font-sans text-white">
+      <div
+        className="
+          mx-auto max-w-[90rem]
+          px-4 sm:px-6 lg:px-10
+        "
+      >
+        {/* Main footer */}
+        <div
+          className="
+            grid grid-cols-2 gap-x-6 gap-y-10
+            pb-10 pt-12 sm:pb-12 sm:pt-16
+            lg:grid-cols-12 lg:gap-10 lg:py-16
+          "
+        >
+          {/* Brand */}
+          <div className="col-span-2 lg:col-span-6">
             <Link
               to="/"
-              className="inline-flex items-center gap-2.5 font-serif text-2xl font-bold tracking-tight text-charcoal transition-opacity hover:opacity-80"
+              aria-label="Blissora home"
+              className={`
+                ${FOCUS_CLASSES}
+                inline-flex items-center gap-2.5
+              `}
             >
               <img
                 src="/BlissoraLogo.png"
                 alt=""
-                className="h-8 w-8 shrink-0 rounded-full"
+                width={36}
+                height={36}
+                loading="lazy"
+                className="
+                  h-9 w-9 shrink-0 rounded-full
+                  bg-white object-contain
+                "
               />
-              <span>Blissora</span>
+
+              <span
+                className="
+                  font-display text-[25px]
+                  font-bold leading-none
+                  tracking-[-0.055em]
+                "
+              >
+                Blissora
+                <span className="text-brand-accent">.</span>
+              </span>
             </Link>
-            <p className="mt-3 max-w-xs text-sm leading-relaxed text-charcoal/60">
-              A little bliss, a lot of beauty. Modern salon, spa, and wellness
-              booking built for calm everyday care.
+
+            <p
+              className="
+                mt-7 font-display text-[28px]
+                font-semibold leading-[1.25]
+                tracking-headline sm:text-[34px]
+              "
+            >
+              Good days begin with
+              <br />a little{" "}
+              <span
+                className="
+                  font-editorial font-semibold
+                  italic text-brand-accent
+                "
+              >
+                self-care.
+              </span>
             </p>
+
+            <p
+              className="
+                mt-4 max-w-[340px]
+                text-sm leading-7 text-white/70
+              "
+            >
+              Discover beauty and wellness treatments that fit your lifestyle.
+              Make more time for the things that make you feel good.
+            </p>
+
+            <Link
+              to="/#categories"
+              className={`
+                ${FOCUS_CLASSES}
+                group mt-6 inline-flex min-h-10
+                items-center gap-3 text-sm
+                font-semibold text-brand-accent
+                transition-colors hover:text-white
+                motion-reduce:transition-none
+              `}
+            >
+              Explore treatments
+              <FooterIcon
+                name="arrow"
+                className="
+                  h-4 w-4 transition-transform
+                  duration-200 group-hover:translate-x-1
+                  motion-reduce:transform-none
+                  motion-reduce:transition-none
+                "
+              />
+            </Link>
           </div>
 
-          {/* Column 2: Quick Links */}
-          <div>
-            <h2 className="font-serif text-sm font-bold tracking-tight text-charcoal">
-              Quick Links
-            </h2>
-            <ul className="mt-4 space-y-2.5">
-              {QUICK_LINKS.map((item) => (
-                <li key={item.label}>
-                  <Link
-                    to={item.to}
-                    className="text-sm text-charcoal/60 transition-colors hover:text-charcoal"
-                  >
-                    {item.label}
+          {/* Product navigation */}
+          <nav aria-label="Explore Blissora" className="min-w-0 lg:col-span-3">
+            <FooterHeading>Explore Blissora</FooterHeading>
+
+            <ul className="space-y-1">
+              {QUICK_LINKS.map(({ label, to }) => (
+                <li key={to}>
+                  <Link to={to} className={LINK_CLASSES}>
+                    {label}
                   </Link>
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
 
-          {/* Column 3: Developer / Social Links */}
-          <div>
-            <h2 className="font-serif text-sm font-bold tracking-tight text-charcoal">
-              Developer
-            </h2>
-            <ul className="mt-4 space-y-3">
-              {SOCIAL_LINKS.map((item) => (
-                <li key={item.label}>
+          {/* Developer navigation */}
+          <nav aria-label="Developer links" className="min-w-0 lg:col-span-3">
+            <FooterHeading>Behind Blissora</FooterHeading>
+
+            <ul className="space-y-1">
+              {SOCIAL_LINKS.map(({ label, href }) => (
+                <li key={label}>
                   <a
-                    href={item.href}
+                    href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex items-center gap-2.5 text-sm text-charcoal/60 transition-colors hover:text-charcoal"
+                    className={LINK_CLASSES}
                   >
-                    <span className="text-charcoal/40 transition-colors group-hover:text-lavender">
-                      {item.icon}
-                    </span>
-                    {item.label}
+                    <span>{label}</span>
+
+                    <FooterIcon
+                      name="external"
+                      className="
+                        h-3.5 w-3.5 shrink-0
+                        text-white/50 transition-colors
+                        group-hover:text-brand-accent
+                        motion-reduce:transition-none
+                      "
+                    />
+
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-charcoal/10 pt-8 text-sm text-charcoal/60 sm:flex-row">
+        {/* Brand signature */}
+        <div
+          className="
+            flex flex-col gap-3
+            border-y border-white/10
+            py-5 sm:flex-row sm:items-center
+            sm:justify-between
+          "
+        >
+          <div className="flex items-center gap-2.5">
+            <FooterIcon name="sparkle" className="h-4 w-4 text-brand-accent" />
+
+            <span className="text-xs font-medium text-white/70">
+              Beauty &amp; wellness, on your terms.
+            </span>
+          </div>
+
+          <span
+            className="
+              text-[10px] font-semibold uppercase
+              tracking-eyebrow text-brand-accent
+            "
+          >
+            Make time for you.
+          </span>
+        </div>
+
+        {/* Legal and developer attribution */}
+        <div
+          className="
+            flex flex-col gap-3 py-6
+            text-xs leading-6 text-white/65
+            sm:flex-row sm:items-center
+            sm:justify-between
+          "
+        >
           <p>© {new Date().getFullYear()} Blissora. All rights reserved.</p>
 
-          <p className="flex items-center gap-1.5 text-xs text-charcoal/50">
-            Designed and crafted with
-            <svg
-              className="h-3.5 w-3.5 text-lavender"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-              aria-hidden="true"
+          <p>
+            Designed and developed by{" "}
+            <a
+              href="https://www.linkedin.com/in/chaitanya-more-472203244/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`
+                ${FOCUS_CLASSES}
+                font-medium text-white
+                underline-offset-4
+                transition-colors
+                hover:text-brand-accent hover:underline
+                motion-reduce:transition-none
+              `}
             >
-              <path
-                fillRule="evenodd"
-                d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <span className="sr-only">Love</span> by
-            <span className="font-semibold text-charcoal/80">
               Chaitanya More
-            </span>
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
           </p>
         </div>
       </div>

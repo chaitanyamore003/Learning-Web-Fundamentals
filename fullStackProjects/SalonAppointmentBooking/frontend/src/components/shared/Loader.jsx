@@ -9,13 +9,13 @@ export default function Loader({ size = "md", fullScreen = false }) {
     <div
       role="status"
       aria-label="Loading"
-      className={`${SIZES[size]} rounded-full border-charcoal/10 border-t-charcoal/40 animate-spin`}
+      className={`${SIZES[size]} rounded-full border-line border-t-brand animate-spin`}
     />
   );
 
   if (fullScreen) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-cream">
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
         {spinner}
       </div>
     );

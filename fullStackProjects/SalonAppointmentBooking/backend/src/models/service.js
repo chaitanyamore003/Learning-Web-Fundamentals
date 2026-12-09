@@ -5,7 +5,13 @@ const { Model } = require("sequelize");
 module.exports = (sequelize, DataTypes) => {
   class Service extends Model {
     static associate(models) {
-      // Phase 5: Add staff_services association
+      Service.belongsToMany(models.Staff, {
+        through: "staff_services",
+        foreignKey: "serviceId",
+        otherKey: "staffId",
+        as: "staff",
+      });
+
       // Phase 7: Add Appointment association
     }
   }

@@ -101,8 +101,8 @@ function ToastCard({ toast, onDismiss }) {
     <div
       role={isError ? "alert" : "status"}
       style={{ animation: "toast-in 200ms ease-out" }}
-      className={`pointer-events-auto flex items-start gap-3 rounded-xl bg-white shadow-sm px-4 py-3 border-l-4 ${
-        isError ? "border-l-charcoal/30" : "border-l-lavender"
+      className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-line bg-surface shadow-card px-4 py-3 border-l-4 ${
+        isError ? "border-l-danger" : "border-l-brand"
       }`}
     >
       <span className="mt-0.5 shrink-0">
@@ -151,7 +151,7 @@ function CheckIcon() {
     <svg
       viewBox="0 0 20 20"
       fill="none"
-      className="h-5 w-5 text-lavender"
+      className="h-5 w-5 text-brand"
       aria-hidden="true"
     >
       <circle cx="10" cy="10" r="9" stroke="currentColor" strokeWidth="1.5" />
@@ -171,7 +171,7 @@ function InfoIcon() {
     <svg
       viewBox="0 0 20 20"
       fill="none"
-      className="h-5 w-5 text-lavender"
+      className="h-5 w-5 text-brand"
       aria-hidden="true"
     >
       <circle cx="10" cy="10" r="9" stroke="currentColor" strokeWidth="1.5" />
@@ -191,7 +191,7 @@ function WarningIcon() {
     <svg
       viewBox="0 0 20 20"
       fill="none"
-      className="h-5 w-5 text-charcoal/60"
+      className="h-5 w-5 text-danger"
       aria-hidden="true"
     >
       <path

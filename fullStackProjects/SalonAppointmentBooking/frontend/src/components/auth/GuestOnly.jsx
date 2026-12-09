@@ -1,13 +1,26 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, Outlet } from "react-router-dom";
+
 import { useAuth } from "../../context/AuthContext";
+import { getRoleHome } from "../../routes/rolePaths";
+
 import Loader from "../shared/Loader";
 
 export default function GuestOnly({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, isAuthenticated } = useAuth();
 
-  if (loading) return <Loader fullScreen />;
+  // Wait for session restoration before rendering
+  // guest-only pages.
+  if (loading) {
+    return <Loader fullScreen />;
+  }
 
-  if (user) return <Navigate to="/account" replace />;
+  // Authenticated users should not access login
+  // or registration pages.
+  if (isAuthenticated) {
+    return <Navigate to={getRoleHome(user?.role)} replace />;
+  }
 
-  return children;
+  // Allow guests to sign in or register.
+  // Also supports nested guest-only routes.
+  return children ?? <Outlet />;
 }

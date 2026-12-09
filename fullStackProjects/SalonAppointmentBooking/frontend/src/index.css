@@ -9,19 +9,19 @@
   }
 
   body {
-    @apply bg-cream text-charcoal font-sans;
+    @apply bg-canvas text-ink font-sans;
     font-size: 16px;
     line-height: 1.6;
   }
 
-  /* NEW TYPOGRAPHY RULES FOR MODERN SANS-SERIF HEADINGS */
+  /* Headings use display font with tight tracking */
   h1, h2, h3, h4, h5, h6 {
-    @apply font-serif tracking-tight font-semibold;
+    @apply font-display tracking-tight font-bold;
   }
 
-  /* Consistent focus ring across the app — charcoal on opacity, no new colors */
+  /* Consistent focus ring across the app */
   :focus-visible {
-    @apply outline-none ring-2 ring-charcoal/30 ring-offset-2 ring-offset-cream;
+    @apply outline-none ring-2 ring-brand/40 ring-offset-2 ring-offset-canvas;
   }
 
   /* Inputs shouldn't inherit browser chrome */

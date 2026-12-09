@@ -1,20 +1,55 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
+
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { getErrorInfo, parseValidationError } from "../../api/client";
+import { getRoleHome } from "../../routes/rolePaths";
+
 import Button from "../../components/shared/Button";
 import Card from "../../components/shared/Card";
 import Input from "../../components/shared/Input";
 import FormError from "../../components/auth/FormError";
 
+const SHARED_ACCOUNT_PATHS = new Set([
+  "/account",
+  "/account/profile",
+  "/account/password",
+]);
+
+function getLoginDestination(role, from) {
+  const defaultPath = getRoleHome(role);
+
+  if (!from || typeof from.pathname !== "string") {
+    return defaultPath;
+  }
+
+  const allowed =
+    SHARED_ACCOUNT_PATHS.has(from.pathname) || from.pathname === defaultPath;
+
+  if (!allowed) return defaultPath;
+
+  return {
+    pathname: from.pathname,
+    search:
+      typeof from.search === "string" && from.search.startsWith("?")
+        ? from.search
+        : "",
+    hash:
+      typeof from.hash === "string" && from.hash.startsWith("#")
+        ? from.hash
+        : "",
+  };
+}
+
 export default function LoginPage() {
   const { login } = useAuth();
   const { showToast } = useToast();
+
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname || "/account";
+  const from = location.state?.from;
   const prefillEmail = location.state?.email || "";
 
   const {
@@ -22,36 +57,71 @@ export default function LoginPage() {
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm({ defaultValues: { email: prefillEmail, password: "" } });
+  } = useForm({
+    defaultValues: {
+      email: prefillEmail,
+      password: "",
+    },
+  });
 
-  const onSubmit = async (values) => {
+  async function onSubmit(values) {
     try {
-      await login(values.email, values.password);
-      navigate(from, { replace: true });
-    } catch (err) {
-      const info = getErrorInfo(err);
+      const user = await login(values.email.trim(), values.password);
+
+      navigate(getLoginDestination(user.role, from), {
+        replace: true,
+      });
+    } catch (error) {
+      const info = getErrorInfo(error);
+
       if (info.errorCode === "VALIDATION_ERROR") {
         const { fields, formError } = parseValidationError(info.message);
-        if (formError) setError("root", { message: formError });
-        Object.entries(fields).forEach(([field, msg]) =>
-          setError(field, { message: msg }),
-        );
+        const rootMessages = formError ? [formError] : [];
+
+        Object.entries(fields).forEach(([field, message]) => {
+          if (field === "email" || field === "password") {
+            setError(field, { type: "server", message });
+          } else {
+            rootMessages.push(message);
+          }
+        });
+
+        if (rootMessages.length) {
+          setError("root", {
+            message: rootMessages.join(" "),
+          });
+        } else if (!Object.keys(fields).length) {
+          setError("root", { message: info.message });
+        }
       } else if (info.errorCode === "INVALID_CREDENTIALS") {
-        setError("root", { message: "Invalid email or password." });
+        setError("root", {
+          message: "Invalid email or password.",
+        });
       } else if (info.errorCode === "ACCOUNT_DISABLED") {
-        showToast("Your account has been disabled.", "error");
+        setError("root", {
+          message: "Your account has been disabled.",
+        });
       } else {
         showToast(info.message, "error");
       }
     }
-  };
+  }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center px-4 py-12">
-      <Card className="border border-charcoal/10 p-8">
-        <h1 className="font-serif font-bold tracking-tight text-3xl text-charcoal">Welcome back</h1>
-        <p className="mt-2 text-sm text-charcoal/60">
-          Sign in to manage your appointments.
+    <div
+      className="
+        mx-auto flex min-h-[65vh] w-full max-w-[460px]
+        flex-col justify-center px-4 pb-12 pt-6
+        sm:px-6
+      "
+    >
+      <Card className="rounded-panel border border-line bg-surface p-6 shadow-soft sm:p-8">
+        <h1 className="font-display text-3xl font-bold tracking-headline text-ink">
+          Welcome back
+        </h1>
+
+        <p className="mt-2 text-sm text-muted">
+          Sign in to your Blissora account.
         </p>
 
         <form
@@ -60,13 +130,14 @@ export default function LoginPage() {
           noValidate
         >
           <Input
-            label="Email"
+            label="Email address"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
             error={errors.email?.message}
             {...register("email", {
               required: "Email is required.",
+              setValueAs: (value) => value.trim(),
               pattern: {
                 value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
                 message: "Enter a valid email address.",
@@ -78,23 +149,32 @@ export default function LoginPage() {
             label="Password"
             type="password"
             autoComplete="current-password"
-            placeholder="Your password"
+            placeholder="Enter your password"
             error={errors.password?.message}
-            {...register("password", { required: "Password is required." })}
+            {...register("password", {
+              required: "Password is required.",
+            })}
           />
 
-          {errors.root && <FormError message={errors.root.message} />}
+          {errors.root?.message && <FormError message={errors.root.message} />}
 
-          <Button type="submit" fullWidth size="lg" loading={isSubmitting}>
+          <Button
+            type="submit"
+            fullWidth
+            size="lg"
+            loading={isSubmitting}
+            disabled={isSubmitting}
+          >
             Sign in
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-charcoal/60">
+        <p className="mt-6 border-t border-line pt-6 text-center text-sm text-muted">
           New to Blissora?{" "}
           <Link
             to="/register"
-            className="font-medium text-lavender hover:underline"
+            state={{ from }}
+            className="font-semibold text-brand hover:underline"
           >
             Create an account
           </Link>

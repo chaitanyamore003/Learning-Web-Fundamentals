@@ -1,33 +1,45 @@
 import axios from "axios";
 
 // ---------------------------------------------------------------------------
-// Config
+// Configuration
 // ---------------------------------------------------------------------------
-const BASE_URL = import.meta.env.VITE_API_BASE_URL;
+
+const BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
+
+const REQUEST_TIMEOUT = 20000;
+
+export const REFRESH_TOKEN_KEY = "blissora_refresh_token";
 
 if (!BASE_URL) {
-  // Fail loud during dev, not silently in prod.
   console.error(
-    "[Blissora] VITE_API_BASE_URL is not set. Copy .env.example → .env and restart the dev server.",
+    "[Blissora] VITE_API_BASE_URL is not configured. " +
+      "Copy .env.example to .env and restart the development server.",
   );
 }
 
-// localStorage key for the refresh token. Documented trade-off until the
-// backend supports httpOnly cookies: localStorage is XSS-exposed, but the
-// access token stays in memory (React state) so the blast radius is bounded.
-export const REFRESH_TOKEN_KEY = "blissora_refresh_token";
+function createClientError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function assertBaseUrl() {
+  if (!BASE_URL) {
+    throw createClientError(
+      "CLIENT_CONFIGURATION_ERROR",
+      "The API server URL is not configured.",
+    );
+  }
+}
 
 // ---------------------------------------------------------------------------
-// Auth bridge
+// Authentication bridge
 // ---------------------------------------------------------------------------
-// Axios interceptors live outside React. AuthContext owns the in-memory access
-// token and user; we need to read/write those from interceptors without a
-// circular import. Solution: a tiny registry that AuthContext populates on
-// mount via registerAuthHandlers().
+
 export const authBridge = {
-  getAccessToken: () => null, // () => string | null
-  setTokens: () => {}, // ({ accessToken, refreshToken?, user? }) => void
-  onAuthFailure: () => {}, // (message) => void — clears state, redirects to /login
+  getAccessToken: () => null,
+  setTokens: () => {},
+  onAuthFailure: () => {},
 };
 
 export function registerAuthHandlers(handlers) {
@@ -35,119 +47,454 @@ export function registerAuthHandlers(handlers) {
 }
 
 // ---------------------------------------------------------------------------
-// Axios instance
+// API clients
 // ---------------------------------------------------------------------------
+
+// Main Axios instance used by frontend API modules.
 export const api = axios.create({
   baseURL: BASE_URL,
-  headers: { "Content-Type": "application/json" },
+  timeout: REQUEST_TIMEOUT,
+  headers: {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  },
 });
 
-// Attach Bearer token to every outbound request (if we have one). Public
-// endpoints won't mind an extra header, and protected ones require exactly
-// this format: `Authorization: Bearer <token>`.
-api.interceptors.request.use((config) => {
-  const token = authBridge.getAccessToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+// Separate client without interceptors.
+//
+// Refresh requests must not pass through the main response
+// interceptor, otherwise failed refresh requests could create
+// an infinite refresh loop.
+const refreshApi = axios.create({
+  baseURL: BASE_URL,
+  timeout: REQUEST_TIMEOUT,
+  headers: {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Authentication helpers
+// ---------------------------------------------------------------------------
+
+const AUTH_ENDPOINT_PATTERN =
+  /(?:^|\/)auth\/(?:login|register|refresh|logout)\/?$/;
+
+const SESSION_DEAD_CODES = new Set([
+  "UNAUTHORIZED",
+  "INVALID_TOKEN",
+  "INVALID_REFRESH_TOKEN",
+  "REFRESH_TOKEN_EXPIRED",
+  "ACCOUNT_DISABLED",
+]);
+
+function isAuthEndpoint(url = "") {
+  const path = url.split(/[?#]/)[0];
+  return AUTH_ENDPOINT_PATTERN.test(path);
+}
+
+function getStoredRefreshToken() {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+  } catch {
+    throw createClientError(
+      "CLIENT_REFRESH_STORAGE_UNAVAILABLE",
+      "Your browser does not allow session storage access.",
+    );
   }
+}
+
+function storeRefreshToken(token) {
+  try {
+    localStorage.setItem(REFRESH_TOKEN_KEY, token);
+  } catch {
+    throw createClientError(
+      "CLIENT_REFRESH_STORAGE_UNAVAILABLE",
+      "Unable to save your authentication session.",
+    );
+  }
+}
+
+function getRequestAccessToken(config) {
+  const authorization =
+    config?.headers?.get?.("Authorization") || config?.headers?.Authorization;
+
+  if (
+    typeof authorization !== "string" ||
+    !authorization.startsWith("Bearer ")
+  ) {
+    return null;
+  }
+
+  return authorization.slice(7);
+}
+
+// ---------------------------------------------------------------------------
+// Session lifecycle
+// ---------------------------------------------------------------------------
+
+let sessionVersion = 0;
+let refreshFlight = null;
+let lastRotation = null;
+
+// AuthContext should call this when explicitly ending or
+// replacing an authentication session.
+//
+// Pending refresh responses from an older session will then
+// be ignored instead of restoring that session.
+export function invalidateRefreshSession() {
+  sessionVersion += 1;
+  refreshFlight = null;
+  lastRotation = null;
+}
+
+// ---------------------------------------------------------------------------
+// Response data extraction
+// ---------------------------------------------------------------------------
+
+// Supports both:
+//
+// { success: true, data: {...} }
+//
+// and:
+//
+// {...}
+//
+// Always pass the complete Axios response to this helper.
+export function unwrapApiData(response) {
+  const body = response?.data;
+
+  if (
+    body !== null &&
+    typeof body === "object" &&
+    Object.prototype.hasOwnProperty.call(body, "data")
+  ) {
+    return body.data;
+  }
+
+  return body;
+}
+
+// ---------------------------------------------------------------------------
+// Request interceptor
+// ---------------------------------------------------------------------------
+
+api.interceptors.request.use((config) => {
+  assertBaseUrl();
+
+  const token = isAuthEndpoint(config.url) ? null : authBridge.getAccessToken();
+
+  // Never retry a request using credentials from a different
+  // authentication session.
+  if (
+    config._retry &&
+    (config._sessionVersion !== sessionVersion ||
+      config._retryAccessToken !== token)
+  ) {
+    throw createClientError(
+      "CLIENT_SESSION_CHANGED",
+      "The authentication session has changed.",
+    );
+  }
+
+  config._sessionVersion = sessionVersion;
+
+  if (token) {
+    config.headers.set("Authorization", `Bearer ${token}`);
+  } else {
+    config.headers.delete("Authorization");
+  }
+
   return config;
 });
 
 // ---------------------------------------------------------------------------
-// Refresh singleton
+// Refresh token management
 // ---------------------------------------------------------------------------
-// If two protected requests 401 simultaneously, both would try to refresh.
-// The first rotation invalidates the refresh token the second is already
-// sending → second fails → user gets logged out. Fix: one shared in-flight
-// refresh promise that all waiters await.
-let refreshPromise = null;
 
 export function refreshTokens() {
-  if (refreshPromise) return refreshPromise;
+  let refreshToken;
 
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-  if (!refreshToken) {
-    return Promise.reject(new Error("No refresh token available"));
+  try {
+    assertBaseUrl();
+
+    refreshToken = getStoredRefreshToken();
+
+    if (!refreshToken) {
+      throw createClientError(
+        "CLIENT_NO_REFRESH_TOKEN",
+        "No refresh token is available.",
+      );
+    }
+  } catch (error) {
+    return Promise.reject(error);
   }
 
-  refreshPromise = axios
-    .post(`${BASE_URL}/auth/refresh`, { refreshToken })
-    .then((response) => {
-      const data = response.data.data; // { accessToken, refreshToken, user }
-      localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
-      authBridge.setTokens(data);
-      return data; // ← return full object now, not just accessToken
+  const currentVersion = sessionVersion;
+  const previousAccessToken = authBridge.getAccessToken();
+
+  // All simultaneous refresh requests for the same session
+  // share one promise.
+  if (
+    refreshFlight &&
+    refreshFlight.token === refreshToken &&
+    refreshFlight.version === currentVersion &&
+    refreshFlight.accessToken === previousAccessToken
+  ) {
+    return refreshFlight.promise;
+  }
+
+  const flight = {
+    token: refreshToken,
+    accessToken: previousAccessToken,
+    version: currentVersion,
+    promise: null,
+  };
+
+  refreshFlight = flight;
+
+  function assertSessionUnchanged() {
+    if (
+      sessionVersion !== currentVersion ||
+      getStoredRefreshToken() !== refreshToken ||
+      authBridge.getAccessToken() !== previousAccessToken
+    ) {
+      throw createClientError(
+        "CLIENT_SESSION_CHANGED",
+        "The authentication session has changed.",
+      );
+    }
+  }
+
+  flight.promise = refreshApi
+    .post("/auth/refresh", {
+      refreshToken,
     })
+    .then(
+      (response) => {
+        // Ignore refresh responses that belong to a session
+        // which has already been cleared or replaced.
+        assertSessionUnchanged();
+
+        const data = unwrapApiData(response);
+
+        // The backend rotates both tokens on successful refresh.
+        if (
+          typeof data?.accessToken !== "string" ||
+          !data.accessToken.trim() ||
+          typeof data?.refreshToken !== "string" ||
+          !data.refreshToken.trim()
+        ) {
+          throw createClientError(
+            "CLIENT_INVALID_REFRESH_RESPONSE",
+            "The server returned an invalid authentication response.",
+          );
+        }
+
+        storeRefreshToken(data.refreshToken);
+
+        // Remember the latest rotation so delayed 401 responses
+        // can reuse the new token instead of refreshing again.
+        lastRotation = {
+          from: previousAccessToken,
+          to: data.accessToken,
+          refreshToken: data.refreshToken,
+          version: currentVersion,
+        };
+
+        authBridge.setTokens(data);
+
+        return data;
+      },
+      (error) => {
+        // A failed request from an older session must not
+        // log out a newly authenticated user.
+        assertSessionUnchanged();
+
+        throw error;
+      },
+    )
     .finally(() => {
-      refreshPromise = null;
+      if (refreshFlight === flight) {
+        refreshFlight = null;
+      }
     });
 
-  return refreshPromise;
+  return flight.promise;
 }
 
-// Concurrent 401s can each trigger the failure path. Debounce so the user sees
-// one toast and one redirect, not one per request.
+// ---------------------------------------------------------------------------
+// Session failure handling
+// ---------------------------------------------------------------------------
+
 let lastAuthFailureAt = 0;
+
 function handleAuthFailure(message) {
   const now = Date.now();
+
+  // Avoid duplicate notifications from simultaneous failures.
   if (now - lastAuthFailureAt < 1000) return;
+
   lastAuthFailureAt = now;
+
+  invalidateRefreshSession();
+
   authBridge.onAuthFailure(message);
 }
 
+function shouldEndSession(error) {
+  const status = error?.response?.status;
+  const errorCode = error?.response?.data?.errorCode;
+
+  // Refresh credentials have been rejected by the backend.
+  if (status === 401 || status === 403) {
+    return true;
+  }
+
+  if (SESSION_DEAD_CODES.has(errorCode)) {
+    return true;
+  }
+
+  // Client-side failures that prevent session recovery.
+  return [
+    "CLIENT_NO_REFRESH_TOKEN",
+    "CLIENT_INVALID_REFRESH_RESPONSE",
+    "CLIENT_REFRESH_STORAGE_UNAVAILABLE",
+  ].includes(error?.code);
+}
+
+function getSessionFailureMessage(errorCode) {
+  if (errorCode === "ACCOUNT_DISABLED") {
+    return "Your account has been disabled.";
+  }
+
+  return "Your session has expired. Please sign in again.";
+}
+
 // ---------------------------------------------------------------------------
-// Response interceptor — silent refresh + auth failure
+// Request retry helpers
 // ---------------------------------------------------------------------------
+
+function wasRecentlyRefreshed(previousToken, currentToken) {
+  if (!lastRotation || !previousToken || !currentToken) {
+    return false;
+  }
+
+  try {
+    return (
+      lastRotation.version === sessionVersion &&
+      lastRotation.from === previousToken &&
+      lastRotation.to === currentToken &&
+      lastRotation.refreshToken === getStoredRefreshToken()
+    );
+  } catch {
+    return false;
+  }
+}
+
+function retryRequest(config, accessToken) {
+  config._retry = true;
+  config._retryAccessToken = accessToken;
+
+  return api(config);
+}
+
+// ---------------------------------------------------------------------------
+// Response interceptor
+// ---------------------------------------------------------------------------
+
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const { response, config } = error;
 
-    // Network error (no response) → pass straight to caller.
-    if (!response) return Promise.reject(error);
+  async (error) => {
+    const response = error?.response;
+    const originalRequest = error?.config;
+
+    // Network errors, timeouts and cancelled requests should
+    // be handled by the calling component.
+    if (!response || !originalRequest) {
+      return Promise.reject(error);
+    }
 
     const { status, data } = response;
     const errorCode = data?.errorCode;
-    const originalRequest = config;
 
-    const url = originalRequest?.url || "";
-    const isAuthEndpoint =
-      url.includes("/auth/refresh") ||
-      url.includes("/auth/login") ||
-      url.includes("/auth/register") ||
-      url.includes("/auth/logout");
+    // Authentication endpoints handle their own errors.
+    if (isAuthEndpoint(originalRequest.url)) {
+      return Promise.reject(error);
+    }
 
-    // Only 401 codes that mean "the session is dead" should force logout.
-    // INVALID_CREDENTIALS (wrong password on /users/me/password) is a user
-    // mistake, not a session failure — let the page handle it.
-    const SESSION_DEAD_CODES = [
-      "UNAUTHORIZED",
-      "INVALID_TOKEN",
-      "INVALID_REFRESH_TOKEN",
-      "REFRESH_TOKEN_EXPIRED",
-    ];
+    // Never refresh on validation errors, forbidden requests,
+    // missing resources, conflicts or server errors.
+    if (status !== 401) {
+      return Promise.reject(error);
+    }
 
-    if (status === 401 && !isAuthEndpoint) {
-      if (errorCode === "TOKEN_EXPIRED" && !originalRequest._retry) {
-        originalRequest._retry = true;
-        try {
-          await refreshTokens();
-          return api(originalRequest);
-        } catch (refreshErr) {
-          const info = getErrorInfo(refreshErr);
-          const msg =
-            info.errorCode === "ACCOUNT_DISABLED"
-              ? "Your account has been disabled."
-              : "Session expired. Please log in again.";
-          handleAuthFailure(msg);
-          return Promise.reject(error);
+    // Wrong credentials are a user input error, not a
+    // session failure.
+    if (errorCode === "INVALID_CREDENTIALS") {
+      return Promise.reject(error);
+    }
+
+    // Ignore responses belonging to an invalidated session.
+    if (originalRequest._sessionVersion !== sessionVersion) {
+      return Promise.reject(error);
+    }
+
+    const requestToken = getRequestAccessToken(originalRequest);
+
+    const currentToken = authBridge.getAccessToken();
+
+    // Unauthenticated public requests must not trigger
+    // session refreshes or login redirects.
+    if (!requestToken || !currentToken) {
+      return Promise.reject(error);
+    }
+
+    // Another request may have already refreshed the token
+    // while this request was still waiting for its response.
+    if (requestToken !== currentToken) {
+      if (
+        errorCode === "TOKEN_EXPIRED" &&
+        !originalRequest._retry &&
+        wasRecentlyRefreshed(requestToken, currentToken)
+      ) {
+        return retryRequest(originalRequest, currentToken);
+      }
+
+      return Promise.reject(error);
+    }
+
+    // Expired access token: attempt silent refresh once.
+    if (errorCode === "TOKEN_EXPIRED" && !originalRequest._retry) {
+      originalRequest._retry = true;
+
+      try {
+        const tokens = await refreshTokens();
+
+        return retryRequest(originalRequest, tokens.accessToken);
+      } catch (refreshError) {
+        const sessionStillCurrent =
+          originalRequest._sessionVersion === sessionVersion &&
+          authBridge.getAccessToken() === requestToken;
+
+        if (sessionStillCurrent && shouldEndSession(refreshError)) {
+          const info = getErrorInfo(refreshError);
+
+          handleAuthFailure(getSessionFailureMessage(info.errorCode));
         }
-      }
 
-      if (SESSION_DEAD_CODES.includes(errorCode)) {
-        handleAuthFailure("Session expired. Please log in again.");
+        // Temporary connectivity failures should not
+        // automatically destroy the user's session.
+        return Promise.reject(refreshError);
       }
-      // Otherwise fall through — pass the raw error to the caller.
+    }
+
+    // The token remains expired even after one retry,
+    // or the backend has rejected the current session.
+    if (errorCode === "TOKEN_EXPIRED" || SESSION_DEAD_CODES.has(errorCode)) {
+      handleAuthFailure(getSessionFailureMessage(errorCode));
     }
 
     return Promise.reject(error);
@@ -155,57 +502,144 @@ api.interceptors.response.use(
 );
 
 // ---------------------------------------------------------------------------
-// Helpers used by forms / pages
+// Validation error parsing
 // ---------------------------------------------------------------------------
 
-// Backend joins field errors as "email: Invalid email; password: min 6 chars"
-// → { fields: { email: "Invalid email", password: "min 6 chars" } }
-// If we can't parse, fall back to a form-level error.
+// Example backend message:
+//
+// "email: Invalid email; password: Password is too short"
+//
+// Returns:
+//
+// {
+//   formError: null,
+//   fields: {
+//     email: "Invalid email",
+//     password: "Password is too short"
+//   }
+// }
+
 export function parseValidationError(message) {
-  if (!message || typeof message !== "string") {
-    return { formError: null, fields: {} };
+  if (typeof message !== "string" || !message.trim()) {
+    return {
+      formError: null,
+      fields: {},
+    };
   }
 
   const fields = {};
+  const formErrors = [];
+
   const parts = message
     .split(";")
-    .map((s) => s.trim())
+    .map((part) => part.trim())
     .filter(Boolean);
 
   for (const part of parts) {
-    const idx = part.indexOf(":");
-    if (idx > 0) {
-      const key = part.slice(0, idx).trim();
-      const val = part.slice(idx + 1).trim();
-      // Only accept plausible field names, so "Invalid email" doesn't get
-      // misinterpreted as a field called "Invalid email".
-      if (key && val && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) {
-        fields[key] = val;
-      }
+    const separatorIndex = part.indexOf(":");
+
+    if (separatorIndex <= 0) {
+      formErrors.push(part);
+      continue;
+    }
+
+    const field = part.slice(0, separatorIndex).trim();
+
+    const value = part.slice(separatorIndex + 1).trim();
+
+    const validFieldName =
+      /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(field) &&
+      !["__proto__", "constructor", "prototype"].includes(field);
+
+    if (validFieldName && value) {
+      fields[field] = fields[field] ? `${fields[field]}; ${value}` : value;
+    } else {
+      formErrors.push(part);
     }
   }
 
-  return Object.keys(fields).length
-    ? { formError: null, fields }
-    : { formError: message, fields: {} };
+  return {
+    formError: formErrors.length ? formErrors.join("; ") : null,
+    fields,
+  };
 }
 
-// Normalize any thrown value into a predictable { status, errorCode, message }.
+// ---------------------------------------------------------------------------
+// Centralized error normalization
+// ---------------------------------------------------------------------------
+
+const DEFAULT_ERROR_MESSAGES = {
+  400: "Please check the information you entered.",
+  401: "Authentication is required. Please sign in.",
+  403: "You do not have permission to perform this action.",
+  404: "The requested resource could not be found.",
+  409: "This action conflicts with existing information.",
+  422: "Please check the information you entered.",
+  429: "Too many requests. Please try again later.",
+  500: "Something went wrong on our server.",
+  502: "The server is temporarily unavailable.",
+  503: "The service is temporarily unavailable.",
+  504: "The server took too long to respond.",
+};
+
 export function getErrorInfo(error) {
-  const data = error?.response?.data;
-  if (data) {
+  const response = error?.response;
+  const data = response?.data;
+
+  // Backend errors.
+  if (response) {
+    const status = response.status;
+
+    const errorCode =
+      typeof data?.errorCode === "string" ? data.errorCode : null;
+
+    const backendMessage =
+      typeof data?.message === "string" ? data.message.trim() : "";
+
     return {
-      status: error.response.status,
-      errorCode: data.errorCode || null,
-      message: data.message || "Something went wrong. Please try again.",
+      status,
+      errorCode,
+
+      // Avoid displaying internal server details to users.
+      message:
+        (status < 500 ? backendMessage : "") ||
+        DEFAULT_ERROR_MESSAGES[status] ||
+        "Something went wrong. Please try again.",
     };
   }
-  if (error?.response) {
+
+  // Cancelled API request.
+  if (axios.isCancel(error) || error?.code === "ERR_CANCELED") {
     return {
-      status: error.response.status,
-      errorCode: null,
-      message: "Something went wrong. Please try again.",
+      status: 0,
+      errorCode: "REQUEST_CANCELLED",
+      message: "The request was cancelled.",
     };
   }
-  return { status: 0, errorCode: null, message: "Cannot reach the server." };
+
+  // Request timeout.
+  if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT") {
+    return {
+      status: 0,
+      errorCode: "REQUEST_TIMEOUT",
+      message: "The server is taking too long to respond. Please try again.",
+    };
+  }
+
+  // Explicitly generated client errors.
+  if (typeof error?.code === "string" && error.code.startsWith("CLIENT_")) {
+    return {
+      status: 0,
+      errorCode: error.code,
+      message: error.message,
+    };
+  }
+
+  // Network or connectivity failure.
+  return {
+    status: 0,
+    errorCode: null,
+    message:
+      "Unable to connect to the server. Please check your internet connection and try again.",
+  };
 }
