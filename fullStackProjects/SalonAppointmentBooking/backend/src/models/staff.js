@@ -20,6 +20,20 @@ module.exports = (sequelize, DataTypes) => {
         otherKey: "serviceId",
         as: "services",
       });
+
+      Staff.hasMany(models.StaffSchedule, {
+        foreignKey: "staffId",
+        as: "schedules",
+        onUpdate: "CASCADE",
+        onDelete: "CASCADE",
+      });
+
+      Staff.hasMany(models.StaffLeave, {
+        foreignKey: "staffId",
+        as: "leaves",
+        onUpdate: "CASCADE",
+        onDelete: "CASCADE",
+      });
     }
   }
 
