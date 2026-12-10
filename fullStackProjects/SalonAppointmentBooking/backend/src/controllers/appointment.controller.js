@@ -6,12 +6,24 @@ const staffAppointmentService = require("../services/staffAppointment.service");
 
 const adminAppointmentService = require("../services/adminAppointment.service");
 
+const {
+  sendAppointmentNotification,
+} = require("../services/notification.service");
+
 // Wrap service calls in a standard HTTP response
 const handle =
-  (action, statusCode = 200) =>
+  (action, statusCode = 200, notificationType = null) =>
   async (req, res, next) => {
     try {
       const result = await action(req);
+
+      if (notificationType) {
+        try {
+          await sendAppointmentNotification(result, notificationType);
+        } catch (err) {
+          console.error("Appointment notification failed:", err.message);
+        }
+      }
 
       return res.status(statusCode).json({
         success: true,
@@ -31,13 +43,18 @@ const details = (service) =>
   handle((req) => service(req.user.id, req.validatedParams.id));
 
 // Handle appointment modification requests
-const modify = (service) =>
-  handle((req) => service(req.user.id, req.validatedParams.id, req.body));
+const modify = (service, notificationType = null) =>
+  handle(
+    (req) => service(req.user.id, req.validatedParams.id, req.body),
+    200,
+    notificationType,
+  );
 
 // Create a customer appointment
 const createAppointmentController = handle(
   (req) => appointmentService.createAppointment(req.user.id, req.body),
   201,
+  "confirmation",
 );
 
 module.exports = {
@@ -51,10 +68,14 @@ module.exports = {
     appointmentService.getCustomerAppointment,
   ),
 
-  cancelAppointmentController: modify(appointmentService.cancelAppointment),
+  cancelAppointmentController: modify(
+    appointmentService.cancelAppointment,
+    "cancellation",
+  ),
 
   rescheduleAppointmentController: modify(
     appointmentService.rescheduleAppointment,
+    "reschedule",
   ),
 
   listStaffAppointmentsController: list(
@@ -79,10 +100,12 @@ module.exports = {
 
   cancelAdminAppointmentController: modify(
     adminAppointmentService.cancelAdminAppointment,
+    "cancellation",
   ),
 
   rescheduleAdminAppointmentController: modify(
     adminAppointmentService.rescheduleAdminAppointment,
+    "reschedule",
   ),
 
   updateAdminAppointmentStatusController: modify(
