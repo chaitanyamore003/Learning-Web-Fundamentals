@@ -12,7 +12,12 @@ module.exports = (sequelize, DataTypes) => {
         as: "staff",
       });
 
-      // Phase 7: Add Appointment association
+      Service.hasMany(models.Appointment, {
+        foreignKey: "serviceId",
+        as: "appointments",
+        onUpdate: "CASCADE",
+        onDelete: "RESTRICT",
+      });
     }
   }
 

@@ -34,6 +34,13 @@ module.exports = (sequelize, DataTypes) => {
         onUpdate: "CASCADE",
         onDelete: "CASCADE",
       });
+
+      Staff.hasMany(models.Appointment, {
+        foreignKey: "staffId",
+        as: "appointments",
+        onUpdate: "CASCADE",
+        onDelete: "RESTRICT",
+      });
     }
   }
 

@@ -16,6 +16,11 @@ const userRoutes = require("./routes/user.routes");
 const serviceRoutes = require("./routes/service.routes");
 const adminRoutes = require("./routes/admin.routes");
 const staffRoutes = require("./routes/staff.routes");
+const salonHoursRoutes = require("./routes/salonHours.routes");
+const availabiliyRoutes = require("./routes/availability.routes");
+const appointmentRoutes = require("./routes/appointment.routes");
+const staffAppointmentRoutes = require("./routes/staffAppointment.routes");
+const adminAppointmentRoutes = require("./routes/adminAppointment.routes");
 
 const app = express();
 if (process.env.NODE_ENV === "development") {
@@ -32,6 +37,13 @@ app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/services", serviceRoutes);
 app.use("/api/v1/admin", adminRoutes);
 app.use("/api/v1/staff", staffRoutes);
+app.use("/api/v1/salon-hours", salonHoursRoutes);
+app.use("/api/v1/availability", availabiliyRoutes);
+app.use("/api/v1/appointments", appointmentRoutes);
+
+app.use("/api/v1/staff/appointments", staffAppointmentRoutes);
+
+app.use("/api/v1/admin/appointments", adminAppointmentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

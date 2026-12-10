@@ -10,11 +10,13 @@ const requireRole = require("../middlewares/role.middleware");
 const {
   validateBody,
   validateParams,
+  validateQuery,
 } = require("../middlewares/validate.middleware");
 
-// Import service controller
+// Import controllers
 const serviceController = require("../controllers/service.controller");
 const staffController = require("../controllers/staff.controller");
+const scheduleController = require("../controllers/schedule.controller");
 
 // Import validation schemas
 const {
@@ -29,6 +31,19 @@ const {
   staffIdSchema,
   assignStaffServicesSchema,
 } = require("../validators/staff.validator");
+const {
+  idParamsSchema: scheduleIdParamsSchema,
+  salonHoursParamsSchema,
+  staffScheduleParamsSchema,
+  staffLeaveParamsSchema,
+  setSalonHoursSchema,
+  setStaffScheduleSchema,
+  createHolidaySchema,
+  updateHolidaySchema,
+  createStaffLeaveSchema,
+  updateStaffLeaveSchema,
+  listScheduleQuerySchema,
+} = require("../validators/schedule.validator");
 
 const router = express.Router();
 
@@ -94,6 +109,92 @@ router.put(
   validateParams(staffIdSchema),
   validateBody(assignStaffServicesSchema),
   staffController.assignStaffServicesController,
+);
+
+// Get weekly staff schedules
+router.get(
+  "/staff/:id/schedules",
+  validateParams(scheduleIdParamsSchema),
+  scheduleController.getStaffSchedulesController,
+);
+
+// Set staff working hours
+router.put(
+  "/staff/:id/schedules/:dayOfWeek",
+  validateParams(staffScheduleParamsSchema),
+  validateBody(setStaffScheduleSchema),
+  scheduleController.setStaffScheduleController,
+);
+
+// List staff leaves
+router.get(
+  "/staff/:id/leaves",
+  validateParams(scheduleIdParamsSchema),
+  validateQuery(listScheduleQuerySchema),
+  scheduleController.listStaffLeavesController,
+);
+
+// Create a staff leave
+router.post(
+  "/staff/:id/leaves",
+  validateParams(scheduleIdParamsSchema),
+  validateBody(createStaffLeaveSchema),
+  scheduleController.createStaffLeaveController,
+);
+
+// Update a staff leave
+router.patch(
+  "/staff/:id/leaves/:leaveId",
+  validateParams(staffLeaveParamsSchema),
+  validateBody(updateStaffLeaveSchema),
+  scheduleController.updateStaffLeaveController,
+);
+
+// Delete a staff leave
+router.delete(
+  "/staff/:id/leaves/:leaveId",
+  validateParams(staffLeaveParamsSchema),
+  scheduleController.deleteStaffLeaveController,
+);
+
+// Get salon operating hours
+router.get("/salon-hours", scheduleController.getSalonHoursController);
+
+// Set salon operating hours
+router.put(
+  "/salon-hours/:dayOfWeek",
+  validateParams(salonHoursParamsSchema),
+  validateBody(setSalonHoursSchema),
+  scheduleController.setSalonHoursController,
+);
+
+// List salon holidays
+router.get(
+  "/holidays",
+  validateQuery(listScheduleQuerySchema),
+  scheduleController.listHolidaysController,
+);
+
+// Create a salon holiday
+router.post(
+  "/holidays",
+  validateBody(createHolidaySchema),
+  scheduleController.createHolidayController,
+);
+
+// Update a salon holiday
+router.patch(
+  "/holidays/:id",
+  validateParams(scheduleIdParamsSchema),
+  validateBody(updateHolidaySchema),
+  scheduleController.updateHolidayController,
+);
+
+// Delete a salon holiday
+router.delete(
+  "/holidays/:id",
+  validateParams(scheduleIdParamsSchema),
+  scheduleController.deleteHolidayController,
 );
 
 module.exports = router;
