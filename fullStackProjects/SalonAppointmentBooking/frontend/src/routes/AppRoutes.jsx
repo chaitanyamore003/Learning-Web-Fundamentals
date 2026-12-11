@@ -14,6 +14,18 @@ import GuestOnly from "../components/auth/GuestOnly";
 import LandingPage from "../pages/LandingPage";
 import NotFoundPage from "../pages/NotFoundPage";
 
+// Service pages
+import ServicePage from "../pages/services/ServicePage";
+import ServiceDetailsPage from "../pages/services/ServiceDetailsPage";
+
+// Public staff pages
+import StaffPage from "../pages/staff/StaffPage";
+import StaffDetailsPage from "../pages/staff/StaffDetailsPage";
+
+// Booking pages
+import BookingPage from "../pages/booking/BookingPage";
+import BookingConfirmationPage from "../pages/booking/BookingConfirmationPage";
+
 // Authentication pages
 import LoginPage from "../pages/auth/LoginPage";
 import RegisterPage from "../pages/auth/RegisterPage";
@@ -33,7 +45,18 @@ export default function AppRoutes() {
       <Route element={<RootLayout />}>
         <Route index element={<LandingPage />} />
 
-        {/* Authentication routes */}
+        {/* Treatment catalog */}
+        <Route path="services" element={<ServicePage />} />
+        <Route path="services/:id" element={<ServiceDetailsPage />} />
+
+        {/* Salon professionals */}
+        <Route path="staff" element={<StaffPage />} />
+        <Route path="staff/:id" element={<StaffDetailsPage />} />
+
+        {/* Public booking selection */}
+        <Route path="booking" element={<BookingPage />} />
+
+        {/* Guest-only authentication */}
         <Route
           element={
             <GuestOnly>
@@ -45,8 +68,7 @@ export default function AppRoutes() {
           <Route path="register" element={<RegisterPage />} />
         </Route>
 
-        {/* Public service and staff routes will be added here. */}
-
+        {/* Fallback */}
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
@@ -64,7 +86,7 @@ export default function AppRoutes() {
         <Route path="password" element={<PasswordPage />} />
       </Route>
 
-      {/* Role-protected workspaces */}
+      {/* Authenticated role-specific routes */}
       <Route
         element={
           <RequireAuth>
@@ -72,6 +94,14 @@ export default function AppRoutes() {
           </RequireAuth>
         }
       >
+        {/* Customer routes */}
+        <Route element={<RequireRole allowedRoles={["CUSTOMER"]} />}>
+          <Route
+            path="booking/confirmation"
+            element={<BookingConfirmationPage />}
+          />
+        </Route>
+
         {/* Administrator routes */}
         <Route element={<RequireRole allowedRoles={["ADMIN"]} />}>
           <Route path="admin" element={<WorkspacePage />} />

@@ -1,17 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+
+import { getServices, getServiceCategories } from "../../api/service.api";
+
+import { getErrorInfo } from "../../api/client.api";
 import BrandIcon from "../brand/BrandIcon";
-import { categories, filterCategories } from "./catalog";
+import { categories } from "./catalog";
 
 const asset = (file) => `${import.meta.env.BASE_URL || "/"}blissora/${file}`;
 
-const CATEGORY_OPTIONS = [
-  { id: "all", title: "All treatments", short: "All treatments" },
-  ...categories,
-];
+const PAGE_SIZE = 10;
+const DISPLAY_LIMIT = 6;
 
 const CATEGORY_ICONS = {
-  all: "grid",
   hair: "scissors",
   spa: "flower",
   nails: "nails",
@@ -26,12 +27,97 @@ const FIELD_CLASSES = `
   motion-reduce:transition-none
 `;
 
-const FIELD_LABEL = `
-  block text-xs font-semibold leading-5 text-ink
+const PRIMARY_BUTTON = `
+  bl-btn bl-btn-primary
+  !rounded-xl !bg-brand !font-semibold !text-white
+  hover:!bg-brand-hover
+  motion-reduce:transition-none
 `;
 
-// Custom category dropdown
-function CategoryDropdown({ value, onChange }) {
+const currencyFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
+function normalize(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
+}
+
+// Static catalog is used only for presentation metadata.
+function getCategoryMetadata(category) {
+  const value = normalize(category);
+
+  return categories.find((item) =>
+    [item.id, item.title, item.short].some(
+      (field) => normalize(field) === value,
+    ),
+  );
+}
+
+function getCategoryIcon(category) {
+  const metadata = getCategoryMetadata(category);
+
+  return CATEGORY_ICONS[metadata?.id] || "grid";
+}
+
+function getFallbackImage(category) {
+  return asset(getCategoryMetadata(category)?.art || "hero.svg");
+}
+
+function formatDuration(minutes) {
+  if (!Number.isFinite(minutes)) return "Duration unavailable";
+
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+
+  if (!hours) return `${remaining} min`;
+
+  return remaining ? `${hours} hr ${remaining} min` : `${hours} hr`;
+}
+
+// Fetch every public service page so local search covers the full catalog.
+async function loadServiceCatalog(signal) {
+  const firstPage = await getServices(
+    { page: 1, limit: PAGE_SIZE },
+    { signal },
+  );
+
+  const totalPages = Number(firstPage?.pagination?.totalPages);
+
+  if (
+    !Array.isArray(firstPage?.services) ||
+    !Number.isInteger(totalPages) ||
+    totalPages < 0
+  ) {
+    throw new Error("Unexpected service catalog response.");
+  }
+
+  const services = [...firstPage.services];
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const response = await getServices({ page, limit: PAGE_SIZE }, { signal });
+
+    if (!Array.isArray(response?.services)) {
+      throw new Error("Unexpected service catalog response.");
+    }
+
+    services.push(...response.services);
+  }
+
+  return Array.from(
+    new Map(services.map((service) => [String(service.id), service])).values(),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Category dropdown
+// ---------------------------------------------------------------------------
+
+function CategoryDropdown({ options, value, onChange, disabled }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -42,13 +128,18 @@ function CategoryDropdown({ value, onChange }) {
   const dropdownId = useId();
 
   const selectedOption =
-    CATEGORY_OPTIONS.find((option) => option.id === value) ||
-    CATEGORY_OPTIONS[0];
+    options.find((option) => option.value === value) || options[0];
 
   function openDropdown() {
-    const index = CATEGORY_OPTIONS.findIndex((option) => option.id === value);
+    if (disabled) return;
 
-    setActiveIndex(Math.max(index, 0));
+    setActiveIndex(
+      Math.max(
+        options.findIndex((option) => option.value === value),
+        0,
+      ),
+    );
+
     setOpen(true);
   }
 
@@ -61,15 +152,16 @@ function CategoryDropdown({ value, onChange }) {
   }
 
   function selectOption(option) {
-    onChange(option.id);
+    if (!option) return;
+
+    onChange(option.value);
     closeDropdown(true);
   }
 
-  // Close when clicking outside.
   useEffect(() => {
     if (!open) return;
 
-    function handleOutsideClick(event) {
+    function handleOutside(event) {
       if (!dropdownRef.current?.contains(event.target)) {
         setOpen(false);
       }
@@ -77,48 +169,32 @@ function CategoryDropdown({ value, onChange }) {
 
     listboxRef.current?.focus({ preventScroll: true });
 
-    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("pointerdown", handleOutside);
 
     return () => {
-      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("pointerdown", handleOutside);
     };
   }, [open]);
 
-  // Keep keyboard-highlighted options visible.
   useEffect(() => {
     if (!open) return;
 
     document
-      .getElementById(`${dropdownId}-option-${activeIndex}`)
+      .getElementById(`${dropdownId}-${activeIndex}`)
       ?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, dropdownId, open]);
-
-  function handleTriggerKeyDown(event) {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      openDropdown();
-    }
-
-    if (event.key === "Escape" && open) {
-      event.preventDefault();
-      closeDropdown(true);
-    }
-  }
 
   function handleListKeyDown(event) {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-
-        setActiveIndex((current) => (current + 1) % CATEGORY_OPTIONS.length);
+        setActiveIndex((index) => (index + 1) % options.length);
         break;
 
       case "ArrowUp":
         event.preventDefault();
-
         setActiveIndex(
-          (current) =>
-            (current - 1 + CATEGORY_OPTIONS.length) % CATEGORY_OPTIONS.length,
+          (index) => (index - 1 + options.length) % options.length,
         );
         break;
 
@@ -129,13 +205,13 @@ function CategoryDropdown({ value, onChange }) {
 
       case "End":
         event.preventDefault();
-        setActiveIndex(CATEGORY_OPTIONS.length - 1);
+        setActiveIndex(options.length - 1);
         break;
 
       case "Enter":
       case " ":
         event.preventDefault();
-        selectOption(CATEGORY_OPTIONS[activeIndex]);
+        selectOption(options[activeIndex]);
         break;
 
       case "Escape":
@@ -158,37 +234,39 @@ function CategoryDropdown({ value, onChange }) {
         }
       }}
     >
-      {/* Dropdown trigger */}
       <button
         ref={triggerRef}
         type="button"
-        aria-label={`Treatment category: ${selectedOption.title}`}
+        disabled={disabled}
+        aria-label={`Treatment category: ${selectedOption.label}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={dropdownId}
         onClick={() => (open ? closeDropdown() : openDropdown())}
-        onKeyDown={handleTriggerKeyDown}
+        onKeyDown={(event) => {
+          if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+            event.preventDefault();
+            openDropdown();
+          }
+        }}
         className={[
           FIELD_CLASSES,
-          "focus-visible:!outline-none",
           "focus-visible:ring-2 focus-visible:ring-brand/20",
-          open
-            ? "border-brand-accent bg-brand-soft ring-2 ring-brand/10"
-            : "bg-transparent",
+          "disabled:cursor-not-allowed disabled:opacity-60",
+          open ? "border-brand-accent bg-brand-soft" : "",
         ].join(" ")}
       >
         <span className="shrink-0 text-brand">
-          <BrandIcon
-            name={CATEGORY_ICONS[selectedOption.id] || "grid"}
-            size={23}
-          />
+          <BrandIcon name={getCategoryIcon(selectedOption.value)} size={23} />
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className={FIELD_LABEL}>Treatment category</span>
+          <span className="block text-xs font-semibold text-ink">
+            Treatment category
+          </span>
 
-          <span className="mt-0.5 block truncate text-sm font-medium text-ink">
-            {selectedOption.title}
+          <span className="mt-1 block truncate text-sm text-ink">
+            {selectedOption.label}
           </span>
         </span>
 
@@ -196,30 +274,27 @@ function CategoryDropdown({ value, onChange }) {
           name="down"
           size={17}
           className={[
-            "shrink-0 text-muted transition-transform",
-            "duration-200 motion-reduce:transition-none",
+            "shrink-0 text-muted transition-transform duration-200",
+            "motion-reduce:transition-none",
             open ? "rotate-180 text-brand" : "",
           ].join(" ")}
         />
       </button>
 
-      {/* Custom dropdown panel */}
       <div
         hidden={!open}
         className="
           absolute inset-x-0 top-full z-30 mt-2
-          overflow-hidden rounded-[18px]
-          border border-line bg-surface
-          p-2 shadow-floating
+          rounded-[18px] border border-line
+          bg-surface p-2 shadow-floating
         "
       >
         <p
-          className="
-            px-3 pb-3 pt-2 text-[10px]
-            font-semibold uppercase
-            tracking-eyebrow text-muted
-          "
           aria-hidden="true"
+          className="
+            px-3 pb-2 pt-2 text-[10px] font-semibold
+            uppercase tracking-eyebrow text-muted
+          "
         >
           Choose a category
         </p>
@@ -229,65 +304,54 @@ function CategoryDropdown({ value, onChange }) {
           id={dropdownId}
           role="listbox"
           aria-label="Treatment categories"
-          aria-activedescendant={`${dropdownId}-option-${activeIndex}`}
-          tabIndex={0}
+          aria-activedescendant={`${dropdownId}-${activeIndex}`}
+          tabIndex={-1}
           onKeyDown={handleListKeyDown}
           className="
             max-h-72 space-y-1 overflow-y-auto
-            rounded-xl outline-none
+            rounded-xl p-1 outline-none
           "
         >
-          {CATEGORY_OPTIONS.map((option, index) => {
-            const isSelected = value === option.id;
-            const isHighlighted = activeIndex === index;
+          {options.map((option, index) => {
+            const selected = option.value === value;
+            const highlighted = activeIndex === index;
 
             return (
               <div
-                key={option.id}
-                id={`${dropdownId}-option-${index}`}
+                key={option.value}
+                id={`${dropdownId}-${index}`}
                 role="option"
-                aria-selected={isSelected}
+                aria-selected={selected}
                 onMouseEnter={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => selectOption(option)}
                 className={[
-                  "flex min-h-[52px] cursor-pointer",
-                  "items-center gap-3 rounded-xl px-3 py-2",
-                  "text-sm transition-colors duration-150",
-                  "motion-reduce:transition-none",
-                  isSelected
+                  "flex min-h-[52px] cursor-pointer items-center",
+                  "gap-3 rounded-xl px-3 py-2 text-sm",
+                  "transition-colors motion-reduce:transition-none",
+                  selected
                     ? "bg-brand-soft font-semibold text-brand"
-                    : isHighlighted
-                      ? "bg-canvas text-ink"
-                      : "text-ink hover:bg-canvas",
-                  isHighlighted ? "ring-1 ring-inset ring-brand-accent/60" : "",
+                    : "text-ink hover:bg-canvas",
+                  highlighted ? "ring-1 ring-inset ring-brand-accent/60" : "",
                 ].join(" ")}
               >
-                {/* Category icon */}
                 <span
                   className={[
                     "flex h-9 w-9 shrink-0 items-center",
                     "justify-center rounded-[10px]",
-                    isSelected
+                    selected
                       ? "bg-brand text-white"
                       : "bg-brand-soft text-brand",
                   ].join(" ")}
                 >
-                  <BrandIcon
-                    name={CATEGORY_ICONS[option.id] || "grid"}
-                    size={18}
-                  />
+                  <BrandIcon name={getCategoryIcon(option.value)} size={18} />
                 </span>
 
-                <span className="min-w-0 flex-1">{option.title}</span>
+                <span className="min-w-0 flex-1 break-words">
+                  {option.label}
+                </span>
 
-                {isSelected && (
-                  <BrandIcon
-                    name="check"
-                    size={18}
-                    className="shrink-0 text-brand"
-                  />
-                )}
+                {selected && <BrandIcon name="check" size={17} />}
               </div>
             );
           })}
@@ -297,20 +361,360 @@ function CategoryDropdown({ value, onChange }) {
   );
 }
 
-export default function TreatmentExplorer({ signedIn = false }) {
+// ---------------------------------------------------------------------------
+// Live treatment card
+// ---------------------------------------------------------------------------
+
+export function TreatmentCard({ service }) {
+  const fallbackImage = getFallbackImage(service.category);
+
+  const price =
+    typeof service.price === "number" && Number.isFinite(service.price)
+      ? currencyFormatter.format(service.price)
+      : "Price unavailable";
+
+  return (
+    <article
+      className="
+        bl-category-card group
+        !rounded-[18px]
+        transition-all duration-200
+        hover:!border-brand-accent
+        hover:!shadow-card
+        motion-reduce:transition-none
+      "
+    >
+      <div className="bl-category-image !aspect-[16/10]">
+        <img
+          src={service.imageUrl || fallbackImage}
+          alt=""
+          width="560"
+          height="360"
+          loading="lazy"
+          className="
+            h-full w-full object-cover
+            motion-reduce:!transform-none
+          "
+          onError={(event) => {
+            const image = event.currentTarget;
+
+            if (image.getAttribute("src") !== fallbackImage) {
+              image.src = fallbackImage;
+            }
+          }}
+        />
+
+        <span
+          className="
+            absolute left-3.5 top-3.5
+            max-w-[calc(100%-28px)] truncate
+            rounded-lg border border-white/60
+            bg-white/95 px-3 py-1.5
+            text-[11px] font-semibold text-ink
+            shadow-soft
+          "
+        >
+          {service.category || "Treatment"}
+        </span>
+      </div>
+
+      <div className="bl-category-body !p-5">
+        <div className="flex flex-1 flex-col gap-2">
+          <h3
+            className="
+            break-words font-display !text-xl
+            !font-bold !tracking-tight text-ink
+          "
+          >
+            {service.name}
+          </h3>
+
+          {service.description && (
+            <p
+              className="
+              !mt-0 line-clamp-2
+              !text-sm !leading-6 text-muted
+            "
+            >
+              {service.description}
+            </p>
+          )}
+        </div>
+
+        {/* Actual backend price and duration */}
+        <div
+          className="
+            mt-5 flex flex-wrap items-end
+            justify-between gap-3
+            border-t border-line pt-4
+          "
+        >
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted">Treatment price</span>
+
+            <span
+              className="
+              font-display text-xl font-extrabold
+              tracking-tight text-ink
+            "
+            >
+              {price}
+            </span>
+          </div>
+
+          <div
+            className="
+            rounded-lg bg-canvas px-3 py-2
+            text-xs font-medium text-muted
+          "
+          >
+            {formatDuration(service.durationMinutes)}
+          </div>
+        </div>
+
+        <Link
+          to={`/services/${encodeURIComponent(service.id)}`}
+          aria-label={`View details for ${service.name}`}
+          className="
+            mt-5 flex min-h-11 items-center justify-between
+            gap-3 rounded-xl border border-brand-accent/40
+            bg-brand-soft px-4 py-2.5
+            text-sm font-semibold !text-brand
+            transition-colors duration-200
+            hover:border-brand hover:bg-brand hover:!text-white
+            focus-visible:ring-2 focus-visible:ring-brand
+            focus-visible:ring-offset-2
+            motion-reduce:transition-none
+          "
+        >
+          View treatment
+          <BrandIcon
+            name="arrow"
+            size={18}
+            className="
+              transition-transform duration-200
+              group-hover:translate-x-0.5
+              motion-reduce:transform-none
+            "
+          />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Loading state
+// ---------------------------------------------------------------------------
+
+export function TreatmentSkeleton() {
+  return (
+    <div aria-hidden="true" className="bl-category-grid">
+      {Array.from({ length: DISPLAY_LIMIT }, (_, index) => (
+        <div
+          key={index}
+          className="
+            overflow-hidden rounded-[18px]
+            border border-line bg-surface
+          "
+        >
+          <div
+            className="
+            animate-pulse bg-brand-soft
+            aspect-[16/10] motion-reduce:animate-none
+          "
+          />
+
+          <div
+            className="
+            animate-pulse space-y-4 p-5
+            motion-reduce:animate-none
+          "
+          >
+            <div className="h-5 w-3/5 rounded bg-line" />
+
+            <div className="space-y-2">
+              <div className="h-3 w-full rounded bg-brand-soft" />
+              <div className="h-3 w-4/5 rounded bg-brand-soft" />
+            </div>
+
+            <div
+              className="
+              flex items-center justify-between
+              border-t border-line pt-4
+            "
+            >
+              <div className="space-y-2">
+                <div className="h-3 w-24 rounded bg-line" />
+                <div className="h-5 w-16 rounded bg-brand-soft" />
+              </div>
+
+              <div className="h-8 w-20 rounded-lg bg-brand-soft" />
+            </div>
+
+            <div className="h-11 w-full rounded-xl bg-brand-soft" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Error and empty states
+// ---------------------------------------------------------------------------
+
+export function TreatmentState({
+  title,
+  description,
+  actionLabel,
+  onAction,
+  icon = "search",
+}) {
+  return (
+    <div
+      className="
+      bl-empty !rounded-[18px]
+      !border-line !bg-canvas !py-12
+    "
+    >
+      <span
+        className="
+        flex h-14 w-14 items-center justify-center
+        rounded-2xl bg-brand-soft text-brand
+      "
+      >
+        <BrandIcon name={icon} size={26} />
+      </span>
+
+      <h3 className="font-display !text-xl !font-bold text-ink">{title}</h3>
+
+      <p className="max-w-sm text-sm leading-6 text-muted">{description}</p>
+
+      {onAction && (
+        <button
+          type="button"
+          className={`${PRIMARY_BUTTON} mt-2`}
+          onClick={onAction}
+        >
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main treatment explorer
+// ---------------------------------------------------------------------------
+
+export default function TreatmentExplorer() {
+  const [services, setServices] = useState([]);
+  const [categoryNames, setCategoryNames] = useState([]);
+
+  const [status, setStatus] = useState("loading");
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState("all");
+  const [selected, setSelected] = useState("");
 
   const [applied, setApplied] = useState({
-    category: "all",
+    category: "",
     query: "",
   });
 
+  const [visibleCount, setVisibleCount] = useState(DISPLAY_LIMIT);
+
   const searchInputRef = useRef(null);
 
-  const results = filterCategories(applied.category, applied.query);
+  const loading = status === "loading";
+  const failed = status === "error";
 
-  const hasFilter = applied.category !== "all" || Boolean(applied.query.trim());
+  // Fetch real services and category names from the backend.
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function loadTreatments() {
+      try {
+        const [serviceList, categoryResponse] = await Promise.all([
+          loadServiceCatalog(signal),
+          getServiceCategories({ signal }),
+        ]);
+
+        if (signal.aborted) return;
+
+        const liveCategories = Array.isArray(categoryResponse)
+          ? categoryResponse
+          : categoryResponse?.categories;
+
+        if (!Array.isArray(liveCategories)) {
+          throw new Error("Unexpected service categories response.");
+        }
+
+        const names = [
+          ...new Set([
+            ...liveCategories,
+            ...serviceList.map((service) => service.category),
+          ]),
+        ]
+          .filter(
+            (category) =>
+              typeof category === "string" && category.trim().length > 0,
+          )
+          .sort((a, b) => a.localeCompare(b));
+
+        setServices(serviceList);
+        setCategoryNames(names);
+        setStatus("ready");
+      } catch (error) {
+        if (signal.aborted) return;
+
+        const info = getErrorInfo(error);
+
+        setLoadError(
+          info.message || "Please try loading the treatments again.",
+        );
+
+        setStatus("error");
+      }
+    }
+
+    void loadTreatments();
+
+    return () => controller.abort();
+  }, [loadAttempt]);
+
+  const categoryOptions = [
+    { value: "", label: "All treatments" },
+    ...categoryNames.map((category) => ({
+      value: category,
+      label: category,
+    })),
+  ];
+
+  // Local search covers every fetched service, not just one API page.
+  const searchTerms = normalize(applied.query).split(/\s+/).filter(Boolean);
+
+  const results = services.filter((service) => {
+    const matchesCategory =
+      !applied.category || service.category === applied.category;
+
+    const searchableText = [service.name, service.category, service.description]
+      .map(normalize)
+      .join(" ");
+
+    const matchesSearch = searchTerms.every((term) =>
+      searchableText.includes(term),
+    );
+
+    return matchesCategory && matchesSearch;
+  });
+
+  const visibleServices = results.slice(0, visibleCount);
+
+  const hasFilter = Boolean(applied.category || applied.query);
 
   function explore(event) {
     event.preventDefault();
@@ -319,6 +723,8 @@ export default function TreatmentExplorer({ signedIn = false }) {
       category: selected,
       query: query.trim(),
     });
+
+    setVisibleCount(DISPLAY_LIMIT);
 
     const reducedMotion = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
@@ -338,6 +744,8 @@ export default function TreatmentExplorer({ signedIn = false }) {
       category,
       query: "",
     });
+
+    setVisibleCount(DISPLAY_LIMIT);
   }
 
   function clearSearch() {
@@ -345,9 +753,15 @@ export default function TreatmentExplorer({ signedIn = false }) {
     searchInputRef.current?.focus();
   }
 
+  function retryLoading() {
+    setStatus("loading");
+    setLoadError("");
+    setLoadAttempt((attempt) => attempt + 1);
+  }
+
   return (
     <>
-      {/* Hero section */}
+      {/* Homepage hero */}
       <section
         className="bl-market-hero bl-container"
         aria-labelledby="bl-hero-title"
@@ -376,11 +790,10 @@ export default function TreatmentExplorer({ signedIn = false }) {
             </div>
           </div>
 
-          {/* Hero artwork */}
           <div className="bl-hero-image">
             <img
               src={asset("hero.svg")}
-              alt="Editorial illustration of a calm salon interior with an arch mirror, chair and botanical details"
+              alt="Illustration of a calm salon interior"
               width="720"
               height="560"
               fetchPriority="high"
@@ -393,17 +806,15 @@ export default function TreatmentExplorer({ signedIn = false }) {
           </div>
         </div>
 
-        {/* Redesigned treatment search bar */}
+        {/* Treatment search bar */}
         <form
           className="
-            bl-search-bar
-            !gap-2 !overflow-visible
-            !rounded-[22px] !p-2.5
+            bl-search-bar !gap-2
+            !overflow-visible !rounded-[22px] !p-2.5
           "
           onSubmit={explore}
-          aria-label="Explore treatment categories"
+          aria-label="Search salon treatments"
         >
-          {/* Search input */}
           <div
             className={`
               ${FIELD_CLASSES}
@@ -422,7 +833,7 @@ export default function TreatmentExplorer({ signedIn = false }) {
             <div className="min-w-0 flex-1">
               <label
                 htmlFor="blissora-treatment-search"
-                className={FIELD_LABEL}
+                className="block text-xs font-semibold text-ink"
               >
                 What are you looking for?
               </label>
@@ -430,27 +841,25 @@ export default function TreatmentExplorer({ signedIn = false }) {
               <input
                 ref={searchInputRef}
                 id="blissora-treatment-search"
+                name="treatment"
+                type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Haircut, massage, manicure…"
-                type="search"
-                name="treatment"
                 autoComplete="off"
                 className="
-                  mt-0.5 block w-full min-w-0
+                  mt-1 block w-full min-w-0
                   appearance-none rounded-lg
                   !border-0 !bg-transparent
                   !p-0 !text-sm !text-ink
                   !shadow-none !outline-none
                   placeholder:text-muted/80
-                  focus:!outline-none
-                  focus:!ring-0
+                  focus:!outline-none focus:!ring-0
                   [&::-webkit-search-cancel-button]:hidden
                 "
               />
             </div>
 
-            {/* Clear search */}
             {query && (
               <button
                 type="button"
@@ -465,9 +874,8 @@ export default function TreatmentExplorer({ signedIn = false }) {
                   rounded-full text-muted
                   transition-colors
                   hover:bg-white hover:text-brand
-                  focus-visible:outline-none
-                  focus-visible:ring-2
-                  focus-visible:ring-brand/30
+                  focus-visible:ring-2 focus-visible:ring-brand
+                  motion-reduce:transition-none
                 "
               >
                 <BrandIcon name="close" size={15} />
@@ -475,24 +883,22 @@ export default function TreatmentExplorer({ signedIn = false }) {
             )}
           </div>
 
-          {/* Custom category dropdown */}
-          <CategoryDropdown value={selected} onChange={setSelected} />
+          <CategoryDropdown
+            options={categoryOptions}
+            value={selected}
+            onChange={setSelected}
+            disabled={loading || failed}
+          />
 
-          {/* Primary search action */}
           <button
             type="submit"
-            className="
-              bl-btn bl-btn-primary bl-search-button
-              !min-h-[60px] !rounded-[14px]
-              !bg-brand !px-6 !font-semibold
-              !text-white
-              transition-colors duration-200
-              hover:!bg-brand-hover
-              focus-visible:ring-2
-              focus-visible:ring-brand/30
-              focus-visible:ring-offset-2
-              motion-reduce:transition-none
-            "
+            disabled={loading || failed}
+            className={`
+              ${PRIMARY_BUTTON}
+              bl-search-button
+              !min-h-[60px] !rounded-[14px] !px-6
+              disabled:cursor-not-allowed disabled:opacity-60
+            `}
           >
             Explore treatments
             <BrandIcon name="arrow" size={19} />
@@ -500,7 +906,7 @@ export default function TreatmentExplorer({ signedIn = false }) {
         </form>
       </section>
 
-      {/* Treatment discovery */}
+      {/* Live treatment catalog */}
       <section
         id="categories"
         className="bl-container bl-section bl-discover"
@@ -510,134 +916,185 @@ export default function TreatmentExplorer({ signedIn = false }) {
           <div>
             <p className="bl-eyebrow">FIND YOUR FEEL-GOOD</p>
 
-            <h2 id="bl-discover-title">Explore by treatment</h2>
+            <h2 id="bl-discover-title">Explore our treatments</h2>
 
             <p className="bl-section-description">
-              Whatever your ritual, start with what you love.
+              Find the right treatment for your next salon visit.
             </p>
           </div>
 
-          <span className="bl-mini-note">
-            <BrandIcon name="info" size={16} />
-            Treatment guide · not live availability
-          </span>
+          <Link
+            to="/services"
+            className="
+              inline-flex min-h-11 shrink-0 items-center
+              gap-2 rounded-xl border border-line
+              bg-surface px-4 py-2.5
+              text-sm font-semibold !text-brand
+              transition-colors duration-200
+              hover:border-brand-accent hover:bg-brand-soft
+              motion-reduce:transition-none
+            "
+          >
+            View all treatments
+            <BrandIcon name="arrow" size={17} />
+          </Link>
         </div>
 
-        {/* Rounded category filters */}
-        <div
-          className="bl-filter-row"
-          role="group"
-          aria-label="Filter treatment categories"
-        >
-          {CATEGORY_OPTIONS.map(({ id, short }) => {
-            const active = applied.category === id;
-
-            return (
-              <button
-                key={id}
-                type="button"
-                className={[
-                  "bl-chip !min-h-[42px]",
-                  "!rounded-full !px-5",
-                  "transition-colors duration-200",
-                  "motion-reduce:transition-none",
-                  active
-                    ? "bl-chip--active !border-brand !bg-brand !text-white hover:!bg-brand-hover"
-                    : "!border-line !bg-surface !text-muted hover:!border-brand-accent hover:!bg-brand-soft hover:!text-brand",
-                ].join(" ")}
-                aria-pressed={active}
-                onClick={() => selectCategory(id)}
-                data-filter={id}
-              >
-                {short}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Search results status */}
-        <p className="bl-results-status" role="status" aria-live="polite">
-          {hasFilter
-            ? `${results.length} ${
-                results.length === 1 ? "category" : "categories"
-              } found${
-                applied.query.trim() ? ` for “${applied.query.trim()}”` : ""
-              }`
-            : `Browse all ${categories.length} categories`}
-        </p>
-
-        {/* Treatment category cards */}
-        {results.length ? (
-          <div className="bl-category-grid">
-            {results.map((item) => (
-              <article
-                key={item.id}
-                className="bl-category-card"
-                data-category={item.id}
-              >
-                <div className="bl-category-image">
-                  <img
-                    src={asset(item.art)}
-                    alt=""
-                    width="560"
-                    height="360"
-                    loading="lazy"
-                  />
-
-                  <span className="bl-category-tag">{item.short}</span>
-                </div>
-
-                <div className="bl-category-body">
-                  <h3>{item.title}</h3>
-
-                  <p>{item.description}</p>
-
-                  <ul
-                    className="bl-treatment-list"
-                    aria-label={`${item.title} examples`}
-                  >
-                    {item.treatments.map((treatment) => (
-                      <li key={treatment}>{treatment}</li>
-                    ))}
-                  </ul>
-
-                  <Link
-                    className="bl-category-link"
-                    to={signedIn ? "/account" : "/register"}
-                  >
-                    {signedIn ? "My account" : "Get started"}
-
-                    <span className="bl-arrow-circle">
-                      <BrandIcon name="arrow" size={18} />
-                    </span>
-                  </Link>
-                </div>
-              </article>
+        {/* Live category filters */}
+        {loading ? (
+          <div
+            aria-hidden="true"
+            className="
+              mb-5 flex animate-pulse flex-wrap gap-2
+              motion-reduce:animate-none
+            "
+          >
+            {[110, 85, 120, 95].map((width, index) => (
+              <div
+                key={index}
+                style={{ width }}
+                className="h-[42px] rounded-full bg-brand-soft"
+              />
             ))}
           </div>
         ) : (
-          /* Empty search state */
-          <div className="bl-empty">
-            <span className="bl-icon-tile">
-              <BrandIcon name="search" size={26} />
-            </span>
+          !failed && (
+            <div
+              className="bl-filter-row !gap-2"
+              role="group"
+              aria-label="Filter treatments"
+            >
+              {categoryOptions.map(({ value, label }) => {
+                const active = applied.category === value;
 
-            <h3>No matching treatments</h3>
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => selectCategory(value)}
+                    className={[
+                      "bl-chip !min-h-[42px] !rounded-full !px-5",
+                      "transition-colors duration-200",
+                      "motion-reduce:transition-none",
+                      active
+                        ? "!border-brand !bg-brand !text-white hover:!bg-brand-hover"
+                        : "!border-line !bg-surface !text-muted hover:!border-brand-accent hover:!bg-brand-soft hover:!text-brand",
+                    ].join(" ")}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )
+        )}
 
-            <p>Try another keyword or explore all categories.</p>
+        {/* Result summary */}
+        <div
+          className="
+            mb-5 flex flex-wrap items-center
+            justify-between gap-3
+          "
+        >
+          <p role="status" aria-live="polite" className="text-sm text-muted">
+            {loading
+              ? "Loading treatments…"
+              : failed
+                ? "Treatments are currently unavailable."
+                : `${results.length} ${
+                    results.length === 1 ? "treatment" : "treatments"
+                  }${hasFilter ? " found" : " available"}${
+                    applied.query ? ` for “${applied.query}”` : ""
+                  }`}
+          </p>
 
+          {!loading && !failed && hasFilter && (
             <button
-              className="
-                bl-btn bl-btn-outline
-                !rounded-xl
-              "
               type="button"
-              onClick={() => selectCategory("all")}
+              onClick={() => selectCategory("")}
+              className="
+                inline-flex items-center gap-1.5
+                rounded-lg px-2 py-1.5
+                text-xs font-semibold text-brand
+                hover:bg-brand-soft
+              "
             >
               Clear filters
+              <BrandIcon name="close" size={14} />
             </button>
-          </div>
-        )}
+          )}
+        </div>
+
+        {/* Catalog content */}
+        <div aria-busy={loading}>
+          {loading ? (
+            <TreatmentSkeleton />
+          ) : failed ? (
+            <TreatmentState
+              icon="info"
+              title="Unable to load treatments"
+              description={loadError}
+              actionLabel="Try again"
+              onAction={retryLoading}
+            />
+          ) : results.length === 0 ? (
+            <TreatmentState
+              title={
+                hasFilter ? "No matching treatments" : "No treatments available"
+              }
+              description={
+                hasFilter
+                  ? "Try another keyword or select a different category."
+                  : "Please check back later for available salon treatments."
+              }
+              actionLabel={hasFilter ? "Clear filters" : undefined}
+              onAction={hasFilter ? () => selectCategory("") : undefined}
+            />
+          ) : (
+            <>
+              <div className="bl-category-grid">
+                {visibleServices.map((service) => (
+                  <TreatmentCard key={service.id} service={service} />
+                ))}
+              </div>
+
+              {/* Progressive catalog display */}
+              {visibleCount < results.length && (
+                <div
+                  className="
+                  mt-8 flex flex-col items-center gap-3
+                "
+                >
+                  <p className="text-xs font-medium text-muted">
+                    Showing {visibleServices.length} of {results.length}{" "}
+                    treatments
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleCount((count) => count + DISPLAY_LIMIT)
+                    }
+                    className="
+                      inline-flex min-h-11 items-center
+                      justify-center gap-2 rounded-xl
+                      border border-line bg-surface
+                      px-6 py-3 text-sm font-semibold text-ink
+                      transition-colors duration-200
+                      hover:border-brand-accent
+                      hover:bg-brand-soft hover:text-brand
+                      motion-reduce:transition-none
+                    "
+                  >
+                    Show more treatments
+                    <BrandIcon name="down" size={16} />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </section>
     </>
   );

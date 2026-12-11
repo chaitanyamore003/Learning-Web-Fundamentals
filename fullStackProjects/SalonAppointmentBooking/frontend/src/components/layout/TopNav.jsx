@@ -1,29 +1,110 @@
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+
 import { useAuth } from "../../context/AuthContext";
+import { getRoleHome } from "../../routes/rolePaths";
 
 const PUBLIC_LINKS = [
-  { to: "/#categories", label: "Explore treatments" },
+  { to: "/services", label: "Treatments" },
+  { to: "/staff", label: "Professionals" },
   { to: "/#features", label: "How it works" },
 ];
 
 const ACCOUNT_LINKS = [
-  { to: "/account", label: "Overview", end: true },
-  { to: "/account/profile", label: "Profile" },
-  { to: "/account/password", label: "Password" },
+  {
+    to: "/account",
+    label: "Account overview",
+    icon: "grid",
+    end: true,
+  },
+  {
+    to: "/account/profile",
+    label: "Personal details",
+    icon: "user",
+  },
+  {
+    to: "/account/password",
+    label: "Password & security",
+    icon: "lock",
+  },
 ];
 
-const FOCUS =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-4";
+const ROLE_LABELS = {
+  CUSTOMER: "Customer",
+  STAFF: "Staff member",
+  ADMIN: "Administrator",
+};
 
-const PRIMARY_BUTTON = `
-  ${FOCUS}
-  inline-flex h-11 items-center justify-center gap-3
-  rounded-xl bg-brand px-5
-  text-sm font-semibold text-white
-  transition-colors hover:bg-brand-hover
+const STAFF_WORKSPACE_PATHS = [
+  "/staff/dashboard",
+  "/staff/appointments",
+  "/staff/reviews",
+];
+
+const FOCUS = `
+  focus-visible:outline-none focus-visible:ring-2
+  focus-visible:ring-brand focus-visible:ring-offset-2
+`;
+
+const TRANSITION = `
+  transition-colors duration-200
   motion-reduce:transition-none
 `;
+
+const PRIMARY_BUTTON = `
+  ${FOCUS} ${TRANSITION}
+  inline-flex min-h-[44px] items-center justify-center
+  gap-2.5 rounded-xl bg-brand px-5 py-2.5
+  text-sm font-semibold text-white
+  hover:bg-brand-hover
+`;
+
+const ICONS = {
+  arrow: <path d="M4.5 12h15m-6-6 6 6-6 6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  down: <path d="m6 9 6 6 6-6" />,
+  chevron: <path d="m9 18 6-6-6-6" />,
+  external: <path d="M7 17 17 7M7 7h10v10" />,
+
+  user: (
+    <>
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
+    </>
+  ),
+
+  lock: (
+    <>
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+    </>
+  ),
+
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
+
+  workspace: (
+    <>
+      <rect x="3" y="7" width="18" height="14" rx="2" />
+      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M3 13h18M10 13v2h4v-2" />
+    </>
+  ),
+
+  logout: (
+    <>
+      <path d="M10 17l5-5-5-5M15 12H3" />
+      <path d="M13 4h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
+    </>
+  ),
+};
 
 function Icon({ name, className = "h-5 w-5" }) {
   return (
@@ -39,280 +120,559 @@ function Icon({ name, className = "h-5 w-5" }) {
       aria-hidden="true"
       focusable="false"
     >
-      {name === "arrow" && <path d="M4.5 12h15m-6-6 6 6-6 6" />}
-
-      {name === "menu" && <path d="M4 8h16M4 16h16" />}
-
-      {name === "close" && <path d="m6 6 12 12M18 6 6 18" />}
-
-      {name === "user" && (
-        <>
-          <circle cx="12" cy="8" r="3.5" />
-          <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
-        </>
-      )}
-
-      {name === "logout" && (
-        <>
-          <path d="M10 17l5-5-5-5M15 12H3" />
-          <path d="M13 4h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
-        </>
-      )}
-
-      {name === "chevron" && <path d="m9 18 6-6-6-6" />}
+      {ICONS[name]}
     </svg>
   );
 }
 
-export default function TopNav() {
-  const { user, logout } = useAuth();
-  const location = useLocation();
+function matchesPath(pathname, path) {
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
 
-  const [openLocation, setOpenLocation] = useState(null);
-  const menuButtonRef = useRef(null);
+function isStaffWorkspace(pathname) {
+  return STAFF_WORKSPACE_PATHS.some((path) => matchesPath(pathname, path));
+}
 
-  const menuOpen = openLocation === location.key;
+function isNavigationActive(to, location) {
+  const { pathname, hash } = location;
 
-  const accountName = user?.name?.trim() || "My account";
+  if (to.startsWith("/#")) {
+    return pathname === "/" && hash === to.slice(1);
+  }
 
-  const initials = user?.name
-    ?.trim()
+  // Public professional profiles must not highlight the staff workspace.
+  if (to === "/staff") {
+    return matchesPath(pathname, "/staff") && !isStaffWorkspace(pathname);
+  }
+
+  if (to === "/staff/dashboard") {
+    return isStaffWorkspace(pathname);
+  }
+
+  return matchesPath(pathname, to);
+}
+
+function Avatar({ name, large = false }) {
+  const initials = (name || "")
+    .trim()
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 
+  return (
+    <span
+      aria-hidden="true"
+      className={`
+        flex shrink-0 items-center justify-center
+        rounded-full border border-brand-accent/30
+        bg-brand-soft font-bold text-brand
+        ${large ? "h-12 w-12 text-sm" : "h-10 w-10 text-xs"}
+      `}
+    >
+      {initials || <Icon name="user" />}
+    </span>
+  );
+}
+
+function NavigationBrand({ onNavigate }) {
+  return (
+    <Link
+      to="/"
+      onClick={onNavigate}
+      aria-label="Blissora home"
+      className={`
+        ${FOCUS}
+        inline-flex w-fit shrink-0 items-center
+        gap-2.5 rounded-lg
+      `}
+    >
+      <img
+        src={`${import.meta.env.BASE_URL || "/"}BlissoraLogo.png`}
+        alt=""
+        width={40}
+        height={40}
+        className="
+          h-9 w-9 shrink-0 rounded-full
+          object-contain sm:h-10 sm:w-10
+        "
+      />
+
+      <span
+        className="
+        font-display text-[24px] font-extrabold
+        leading-none tracking-[-0.065em]
+        text-ink sm:text-[27px]
+      "
+      >
+        Blissora<span className="text-brand">.</span>
+      </span>
+    </Link>
+  );
+}
+
+function NavigationLinks({ location, workspace, onNavigate, mobile = false }) {
+  const links = workspace ? [...PUBLIC_LINKS, workspace] : PUBLIC_LINKS;
+
+  return links.map(({ to, label, icon }) => {
+    const active = isNavigationActive(to, location);
+
+    return (
+      <Link
+        key={to}
+        to={to}
+        onClick={onNavigate}
+        aria-current={
+          active ? (to.startsWith("/#") ? "location" : "page") : undefined
+        }
+        className={[
+          FOCUS,
+          TRANSITION,
+          "group relative flex items-center",
+          "rounded-xl text-sm font-semibold",
+          mobile
+            ? "min-h-12 justify-between gap-3 px-3 py-3"
+            : "h-10 justify-center whitespace-nowrap px-3 xl:px-4",
+          active
+            ? "bg-brand-soft text-brand"
+            : "text-muted hover:bg-brand-soft/70 hover:text-brand",
+        ].join(" ")}
+      >
+        <span className="flex items-center gap-2">
+          {icon && <Icon name={icon} className="h-4 w-4 shrink-0" />}
+
+          {label}
+        </span>
+
+        {mobile && (
+          <Icon
+            name="chevron"
+            className="h-4 w-4 shrink-0 text-muted/60 group-hover:text-brand"
+          />
+        )}
+      </Link>
+    );
+  });
+}
+
+function AccountIdentity({ user }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <Avatar name={user.name} large />
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold text-ink">
+          {user.name || "My account"}
+        </p>
+
+        {user.email && (
+          <p title={user.email} className="mt-0.5 truncate text-xs text-muted">
+            {user.email}
+          </p>
+        )}
+
+        <p className="mt-1.5 text-xs font-medium text-brand">
+          {ROLE_LABELS[user.role] || "Member"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AccountLinks({ onNavigate }) {
+  return (
+    <div className="space-y-1">
+      {ACCOUNT_LINKS.map(({ to, label, icon, end }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end}
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            [
+              FOCUS,
+              TRANSITION,
+              "group flex min-h-[44px] items-center gap-3",
+              "rounded-lg px-3 py-2.5 text-sm font-medium",
+              isActive
+                ? "bg-brand-soft text-brand"
+                : "text-ink hover:bg-canvas hover:text-brand",
+            ].join(" ")
+          }
+        >
+          <Icon name={icon} className="h-[18px] w-[18px] shrink-0" />
+
+          <span className="min-w-0 flex-1">{label}</span>
+
+          <Icon name="chevron" className="h-3.5 w-3.5 shrink-0 text-muted/60" />
+        </NavLink>
+      ))}
+    </div>
+  );
+}
+
+function LogoutButton({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`
+        ${FOCUS} ${TRANSITION}
+        flex min-h-[44px] w-full items-center gap-3
+        rounded-lg px-3 py-2.5 text-left
+        text-sm font-medium text-muted
+        hover:bg-danger-soft hover:text-danger
+      `}
+    >
+      <Icon name="logout" className="h-[18px] w-[18px]" />
+      Log out
+    </button>
+  );
+}
+
+function GuestActions({ onNavigate, mobile = false }) {
+  return (
+    <div
+      className={
+        mobile
+          ? "grid gap-3 min-[380px]:grid-cols-2"
+          : "flex items-center gap-3"
+      }
+    >
+      <NavLink
+        to="/login"
+        onClick={onNavigate}
+        className={({ isActive }) =>
+          [
+            FOCUS,
+            TRANSITION,
+            "inline-flex min-h-[44px] items-center justify-center",
+            "whitespace-nowrap rounded-xl border px-4",
+            "text-sm font-semibold",
+            mobile ? "border-line" : "border-transparent",
+            isActive
+              ? "bg-brand-soft text-brand"
+              : "text-ink hover:bg-canvas hover:text-brand",
+          ].join(" ")
+        }
+      >
+        Sign in
+      </NavLink>
+
+      <NavLink to="/register" onClick={onNavigate} className={PRIMARY_BUTTON}>
+        Get started
+        <Icon name="arrow" className="h-4 w-4 shrink-0" />
+      </NavLink>
+    </div>
+  );
+}
+
+function AccountMenu({ user, workspace, menuId, onNavigate, onLogout, open }) {
+  return (
+    <div
+      id={menuId}
+      hidden={!open}
+      className="
+        absolute right-0 top-full z-50 mt-3
+        max-h-[calc(100vh-100px)]
+        supports-[height:100dvh]:max-h-[calc(100dvh-100px)]
+        w-[300px] overflow-y-auto overscroll-contain
+        rounded-[18px] border border-line
+        bg-surface p-2 shadow-floating
+      "
+    >
+      <div className="rounded-xl bg-canvas px-3 py-4">
+        <AccountIdentity user={user} />
+      </div>
+
+      <nav aria-label="Account navigation" className="px-1 pb-1 pt-3">
+        <p
+          className="
+          px-3 pb-2 text-[10px] font-semibold
+          uppercase tracking-eyebrow text-muted
+        "
+        >
+          Account settings
+        </p>
+
+        <AccountLinks onNavigate={onNavigate} />
+      </nav>
+
+      {workspace && (
+        <div className="mt-2 border-t border-line px-1 pt-3">
+          <Link
+            to={workspace.to}
+            onClick={onNavigate}
+            className={`
+              ${FOCUS} ${TRANSITION}
+              flex min-h-12 items-center gap-3
+              rounded-xl bg-brand-soft px-3 py-3
+              text-sm font-semibold text-brand
+              hover:bg-brand-accent/20
+            `}
+          >
+            <Icon name="workspace" className="h-[18px] w-[18px]" />
+
+            <span className="flex-1">{workspace.label}</span>
+
+            <Icon name="external" className="h-4 w-4" />
+          </Link>
+        </div>
+      )}
+
+      <div className="mt-2 border-t border-line px-1 pt-2">
+        <LogoutButton onClick={onLogout} />
+      </div>
+    </div>
+  );
+}
+
+export default function TopNav() {
+  const { user, loading, logout } = useAuth();
+  const location = useLocation();
+
+  const [menuState, setMenuState] = useState(null);
+
+  const headerRef = useRef(null);
+  const accountRef = useRef(null);
+  const accountButtonRef = useRef(null);
+  const mobileButtonRef = useRef(null);
+
+  const accountMenuId = useId();
+  const mobileMenuId = useId();
+
+  const openMenu =
+    menuState?.locationKey === location.key ? menuState.type : null;
+
+  const accountOpen = openMenu === "account";
+  const mobileOpen = openMenu === "mobile";
+
+  const accountName = user?.name?.trim() || "My account";
+  const restoringSession = loading && !user;
+
+  const accountActive = matchesPath(location.pathname, "/account");
+
+  const workspace =
+    user?.role === "ADMIN" || user?.role === "STAFF"
+      ? {
+          to: getRoleHome(user.role),
+          label: user.role === "ADMIN" ? "Admin workspace" : "Staff dashboard",
+          icon: "workspace",
+        }
+      : null;
+
   function closeMenu() {
-    setOpenLocation(null);
+    setMenuState(null);
+  }
+
+  function toggleMenu(type) {
+    setMenuState(
+      openMenu === type ? null : { type, locationKey: location.key },
+    );
   }
 
   function handleLogout() {
     closeMenu();
-    logout();
+    void logout();
   }
 
   function handleKeyDown(event) {
-    if (event.key === "Escape" && menuOpen) {
-      closeMenu();
-      menuButtonRef.current?.focus();
+    if (event.key !== "Escape" || !openMenu) return;
+
+    event.preventDefault();
+    closeMenu();
+
+    if (accountOpen) {
+      accountButtonRef.current?.focus();
+    } else {
+      mobileButtonRef.current?.focus();
     }
   }
 
-  function isSectionActive(to) {
-    return location.pathname === "/" && location.hash === to.slice(1);
-  }
+  // Close menus when navigating, including browser back and forward.
+  useEffect(() => {
+    setMenuState(null);
+  }, [location.key]);
+
+  // Close menus when clicking or moving focus outside.
+  useEffect(() => {
+    if (!openMenu) return;
+
+    function handleOutside(event) {
+      const container =
+        openMenu === "account" ? accountRef.current : headerRef.current;
+
+      if (!container?.contains(event.target)) {
+        setMenuState(null);
+      }
+    }
+
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("focusin", handleOutside);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("focusin", handleOutside);
+    };
+  }, [openMenu]);
+
+  // Keep menu state consistent across responsive layouts.
+  useEffect(() => {
+    const breakpoint = window.matchMedia("(min-width: 1100px)");
+    const handleResize = () => setMenuState(null);
+
+    breakpoint.addEventListener("change", handleResize);
+
+    return () => breakpoint.removeEventListener("change", handleResize);
+  }, []);
 
   return (
     <header
+      ref={headerRef}
       onKeyDown={handleKeyDown}
       className="
         sticky top-0 z-40
-        border-b border-line
-        bg-surface font-sans text-ink
+        border-b border-line bg-surface
+        font-sans text-ink
+        shadow-[0_2px_12px_rgba(36,33,38,0.03)]
       "
     >
       <div
         className="
-          mx-auto flex h-16 max-w-[90rem]
-          items-center justify-between gap-3
-          px-4 sm:px-6
-          lg:h-[68px] lg:px-10
-        "
+        relative mx-auto flex h-[68px] w-full
+        max-w-[90rem] items-center justify-between
+        gap-3 px-4 sm:px-6
+        min-[1100px]:grid
+        min-[1100px]:h-[76px]
+        min-[1100px]:grid-cols-[auto_minmax(0,1fr)_auto]
+        min-[1100px]:gap-5 min-[1100px]:px-8
+        xl:gap-6 xl:px-10
+      "
       >
-        {/* Brand and primary navigation */}
-        <div
-          className="
-            flex h-full min-w-0 items-center
-            gap-8 xl:gap-14
-          "
-        >
-          {/* Brand */}
-          <Link
-            to="/"
-            onClick={closeMenu}
-            aria-label="Blissora home"
-            className={`
-              ${FOCUS}
-              inline-flex shrink-0 items-center
-              gap-2.5 rounded-md
-            `}
-          >
-            <img
-              src="/BlissoraLogo.png"
-              alt=""
-              width={36}
-              height={36}
-              className="
-                h-8 w-8 shrink-0 rounded-full
-                object-contain sm:h-9 sm:w-9
-              "
-            />
+        <NavigationBrand onNavigate={closeMenu} />
 
-            <span
-              className="
-                font-display text-[23px]
-                font-bold leading-none
-                tracking-[-0.055em]
-                sm:text-[25px]
-              "
-            >
-              Blissora
-              <span className="text-brand">.</span>
-            </span>
-          </Link>
-
-          {/* Desktop primary navigation */}
-          <nav
-            aria-label="Main navigation"
-            className="
-              hidden h-full items-center
-              gap-7 lg:flex xl:gap-9
-            "
-          >
-            {PUBLIC_LINKS.map(({ to, label }) => {
-              const active = isSectionActive(to);
-
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  onClick={closeMenu}
-                  aria-current={active ? "location" : undefined}
-                  className={[
-                    FOCUS,
-                    "relative inline-flex h-full items-center",
-                    "whitespace-nowrap border-b-2 pt-0.5",
-                    "text-sm font-medium transition-colors",
-                    "motion-reduce:transition-none",
-                    active
-                      ? "border-brand text-brand"
-                      : "border-transparent text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Desktop account actions */}
+        {/* Desktop navigation */}
         <nav
-          aria-label="Account navigation"
+          aria-label="Main navigation"
           className="
-            hidden min-w-0 shrink-0 items-center
-            gap-5 lg:flex
+            hidden min-w-0 items-center justify-center
+            gap-1 min-[1100px]:flex xl:gap-2
           "
         >
-          {user ? (
-            <>
-              <NavLink
-                to="/account"
-                title={accountName}
-                onClick={closeMenu}
-                className={({ isActive }) =>
-                  [
-                    FOCUS,
-                    "inline-flex h-11 items-center gap-2.5",
-                    "rounded-lg px-2 text-sm font-semibold",
-                    "transition-colors",
-                    "motion-reduce:transition-none",
-                    isActive ? "text-brand" : "text-ink hover:text-brand",
-                  ].join(" ")
-                }
-              >
-                <span
-                  className="
-                    flex h-9 w-9 shrink-0
-                    items-center justify-center
-                    rounded-full bg-brand-soft
-                    text-xs font-bold text-brand
-                  "
-                >
-                  {initials || <Icon name="user" className="h-4 w-4" />}
-                </span>
-
-                <span className="max-w-[9rem] truncate">{accountName}</span>
-              </NavLink>
-
-              <div className="h-7 w-px bg-line" aria-hidden="true" />
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className={`
-                  ${FOCUS}
-                  inline-flex h-11 items-center gap-2
-                  rounded-lg text-sm font-medium
-                  text-muted transition-colors
-                  hover:text-danger
-                  motion-reduce:transition-none
-                `}
-              >
-                <Icon name="logout" className="h-4 w-4" />
-                Log out
-              </button>
-            </>
-          ) : (
-            <>
-              <NavLink
-                to="/login"
-                onClick={closeMenu}
-                className={({ isActive }) =>
-                  [
-                    FOCUS,
-                    "inline-flex h-11 items-center",
-                    "whitespace-nowrap rounded-lg px-2",
-                    "text-sm font-semibold transition-colors",
-                    "motion-reduce:transition-none",
-                    isActive ? "text-brand" : "text-ink hover:text-brand",
-                  ].join(" ")
-                }
-              >
-                Sign in
-              </NavLink>
-
-              <Link
-                to="/register"
-                onClick={closeMenu}
-                className={PRIMARY_BUTTON}
-              >
-                Get started
-                <Icon name="arrow" className="h-4 w-4" />
-              </Link>
-            </>
-          )}
+          <NavigationLinks
+            location={location}
+            workspace={workspace}
+            onNavigate={closeMenu}
+          />
         </nav>
 
-        {/* Mobile and tablet actions */}
-        <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+        {/* Desktop account controls */}
+        <div className="hidden items-center justify-end min-[1100px]:flex">
+          {restoringSession ? (
+            <div
+              role="status"
+              aria-label="Restoring session"
+              className="
+                flex animate-pulse items-center gap-3
+                motion-reduce:animate-none
+              "
+            >
+              <div className="h-10 w-10 rounded-full bg-brand-soft" />
+              <div className="h-3 w-24 rounded-full bg-line" />
+            </div>
+          ) : user ? (
+            <div ref={accountRef} className="relative">
+              <button
+                ref={accountButtonRef}
+                type="button"
+                aria-label={`Account menu for ${accountName}`}
+                aria-expanded={accountOpen}
+                aria-controls={accountMenuId}
+                onClick={() => toggleMenu("account")}
+                className={[
+                  FOCUS,
+                  TRANSITION,
+                  "flex min-h-[52px] items-center gap-3",
+                  "rounded-xl border py-1.5 pl-2 pr-3.5",
+                  accountOpen || accountActive
+                    ? "border-brand-accent/60 bg-brand-soft/60"
+                    : "border-line bg-surface hover:border-brand-accent hover:bg-canvas",
+                ].join(" ")}
+              >
+                <Avatar name={user.name} />
+
+                <span className="min-w-0 text-left">
+                  <span
+                    className="
+                    block max-w-[110px] truncate
+                    text-[13px] font-semibold leading-5
+                    text-ink xl:max-w-[155px]
+                  "
+                  >
+                    {accountName}
+                  </span>
+
+                  <span className="block text-[11px] leading-4 text-muted">
+                    {ROLE_LABELS[user.role] || "My account"}
+                  </span>
+                </span>
+
+                <Icon
+                  name="down"
+                  className={[
+                    "h-4 w-4 shrink-0 text-muted",
+                    "transition-transform duration-200",
+                    "motion-reduce:transition-none",
+                    accountOpen ? "rotate-180 text-brand" : "",
+                  ].join(" ")}
+                />
+              </button>
+
+              <AccountMenu
+                user={user}
+                workspace={workspace}
+                menuId={accountMenuId}
+                open={accountOpen}
+                onNavigate={closeMenu}
+                onLogout={handleLogout}
+              />
+            </div>
+          ) : (
+            <GuestActions onNavigate={closeMenu} />
+          )}
+        </div>
+
+        {/* Mobile controls */}
+        <div className="flex shrink-0 items-center gap-2 min-[1100px]:hidden">
           {user ? (
             <Link
               to="/account"
               onClick={closeMenu}
               aria-label="My account"
-              className={`
-                ${FOCUS}
-                flex h-10 w-10 items-center
-                justify-center rounded-full
-                bg-brand-soft text-xs
-                font-bold text-brand
-              `}
+              className={`${FOCUS} rounded-full`}
             >
-              {initials || <Icon name="user" className="h-5 w-5" />}
+              <Avatar name={user.name} />
             </Link>
+          ) : restoringSession ? (
+            <span
+              role="status"
+              aria-label="Restoring session"
+              className="
+                h-10 w-10 animate-pulse rounded-full
+                bg-brand-soft motion-reduce:animate-none
+              "
+            />
           ) : (
             <Link
               to="/login"
               onClick={closeMenu}
               className={`
-                ${FOCUS}
-                inline-flex h-11 items-center
-                whitespace-nowrap rounded-lg
-                px-2 text-sm font-semibold
-                text-ink hover:text-brand
-                sm:px-3
+                ${FOCUS} ${TRANSITION}
+                inline-flex min-h-[44px] items-center
+                whitespace-nowrap rounded-lg px-2
+                text-sm font-semibold text-ink
+                hover:bg-brand-soft hover:text-brand
               `}
             >
               Sign in
@@ -320,181 +680,100 @@ export default function TopNav() {
           )}
 
           <button
-            ref={menuButtonRef}
+            ref={mobileButtonRef}
             type="button"
-            aria-label={menuOpen ? "Close navigation" : "Open navigation"}
-            aria-expanded={menuOpen}
-            aria-controls="blissora-mobile-navigation"
-            onClick={() => setOpenLocation(menuOpen ? null : location.key)}
-            className={`
-              ${FOCUS}
-              flex h-11 w-11 items-center
-              justify-center rounded-lg
-              text-ink transition-colors
-              hover:bg-brand-soft
-              motion-reduce:transition-none
-            `}
+            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileOpen}
+            aria-controls={mobileMenuId}
+            onClick={() => toggleMenu("mobile")}
+            className={[
+              FOCUS,
+              TRANSITION,
+              "flex h-11 w-11 items-center justify-center",
+              "rounded-xl border",
+              mobileOpen
+                ? "border-brand-accent bg-brand-soft text-brand"
+                : "border-line bg-surface text-ink hover:bg-brand-soft",
+            ].join(" ")}
           >
-            <Icon name={menuOpen ? "close" : "menu"} className="h-6 w-6" />
+            <Icon
+              name={mobileOpen ? "close" : "menu"}
+              className="h-[22px] w-[22px]"
+            />
           </button>
         </div>
       </div>
 
-      {/* Responsive navigation panel */}
+      {/* Mobile navigation panel */}
       <div
-        id="blissora-mobile-navigation"
-        className={
-          menuOpen
-            ? `
-              max-h-[calc(100vh-4rem)]
-              supports-[height:100dvh]:max-h-[calc(100dvh-4rem)]
-              overflow-y-auto border-t border-line
-              bg-surface shadow-card lg:hidden
-            `
-            : "hidden"
-        }
+        id={mobileMenuId}
+        hidden={!mobileOpen}
+        className="
+          absolute inset-x-0 top-full
+          max-h-[calc(100vh-68px)]
+          supports-[height:100dvh]:max-h-[calc(100dvh-68px)]
+          overflow-y-auto overscroll-contain
+          border-t border-line bg-surface
+          shadow-floating min-[1100px]:hidden
+        "
       >
         <nav
           aria-label="Mobile navigation"
-          className="mx-auto max-w-2xl px-4 py-5 sm:px-6"
+          className="mx-auto max-w-xl space-y-5 p-4 sm:p-6"
         >
-          {/* Discovery */}
-          <p
-            className="
-              mb-3 px-3 text-[11px] font-semibold
+          <div>
+            <p
+              className="
+              mb-2 px-3 text-[10px] font-semibold
               uppercase tracking-eyebrow text-muted
             "
-          >
-            Discover Blissora
-          </p>
+            >
+              Discover
+            </p>
 
-          <div className="space-y-1">
-            {PUBLIC_LINKS.map(({ to, label }) => {
-              const active = isSectionActive(to);
-
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  onClick={closeMenu}
-                  aria-current={active ? "location" : undefined}
-                  className={[
-                    FOCUS,
-                    "flex min-h-12 items-center justify-between",
-                    "rounded-lg px-3 py-3",
-                    "text-sm font-medium transition-colors",
-                    "motion-reduce:transition-none",
-                    active
-                      ? "bg-brand-soft text-brand"
-                      : "text-ink hover:bg-canvas",
-                  ].join(" ")}
-                >
-                  {label}
-
-                  <Icon name="chevron" className="h-4 w-4 text-muted" />
-                </Link>
-              );
-            })}
+            <div className="space-y-1">
+              <NavigationLinks
+                location={location}
+                workspace={workspace}
+                onNavigate={closeMenu}
+                mobile
+              />
+            </div>
           </div>
 
-          {/* Account navigation */}
-          <div className="mt-5 border-t border-line pt-5">
+          <div className="border-t border-line pt-5">
             {user ? (
               <>
-                <div className="mb-4 flex items-center gap-3 px-3">
-                  <span
-                    className="
-                      flex h-11 w-11 shrink-0
-                      items-center justify-center
-                      rounded-full bg-brand-soft
-                      text-sm font-bold text-brand
-                    "
-                  >
-                    {initials || <Icon name="user" />}
-                  </span>
-
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {accountName}
-                    </p>
-
-                    <p className="mt-0.5 text-xs text-muted">
-                      Your Blissora account
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  {ACCOUNT_LINKS.map(({ to, label, end }) => (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      end={end}
-                      onClick={closeMenu}
-                      className={({ isActive }) =>
-                        [
-                          FOCUS,
-                          "flex min-h-12 items-center",
-                          "justify-between rounded-lg px-3",
-                          "text-sm font-medium transition-colors",
-                          "motion-reduce:transition-none",
-                          isActive
-                            ? "bg-brand-soft text-brand"
-                            : "text-ink hover:bg-canvas",
-                        ].join(" ")
-                      }
-                    >
-                      {label}
-
-                      <Icon name="chevron" className="h-4 w-4" />
-                    </NavLink>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className={`
-                    ${FOCUS}
-                    mt-4 flex h-12 w-full items-center
-                    justify-center gap-2
-                    rounded-xl border border-line
-                    text-sm font-semibold text-ink
-                    transition-colors hover:bg-danger-soft
-                    hover:text-danger
-                    motion-reduce:transition-none
-                  `}
+                <div
+                  className="
+                  mb-5 rounded-xl border
+                  border-line bg-canvas p-4
+                "
                 >
-                  <Icon name="logout" className="h-4 w-4" />
-                  Log out
-                </button>
+                  <AccountIdentity user={user} />
+                </div>
+
+                <p
+                  className="
+                  mb-2 px-3 text-[10px] font-semibold
+                  uppercase tracking-eyebrow text-muted
+                "
+                >
+                  Account settings
+                </p>
+
+                <AccountLinks onNavigate={closeMenu} />
+
+                <div className="mt-4 border-t border-line pt-3">
+                  <LogoutButton onClick={handleLogout} />
+                </div>
               </>
+            ) : restoringSession ? (
+              <p className="px-3 py-2 text-sm text-muted">
+                Restoring your session…
+              </p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Link
-                  to="/login"
-                  onClick={closeMenu}
-                  className={`
-                    ${FOCUS}
-                    flex h-12 items-center justify-center
-                    rounded-xl border border-line
-                    text-sm font-semibold text-ink
-                    transition-colors hover:bg-canvas
-                    motion-reduce:transition-none
-                  `}
-                >
-                  Sign in
-                </Link>
-
-                <Link
-                  to="/register"
-                  onClick={closeMenu}
-                  className={`${PRIMARY_BUTTON} !h-12`}
-                >
-                  Get started
-                  <Icon name="arrow" className="h-4 w-4" />
-                </Link>
-              </div>
+              <GuestActions onNavigate={closeMenu} mobile />
             )}
           </div>
         </nav>

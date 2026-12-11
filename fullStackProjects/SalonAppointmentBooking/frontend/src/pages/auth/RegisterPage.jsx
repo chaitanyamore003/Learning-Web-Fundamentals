@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 
-import { api, getErrorInfo, parseValidationError } from "../../api/client";
+import { api, getErrorInfo, parseValidationError } from "../../api/client.api";
 
 import { useToast } from "../../context/ToastContext";
 
@@ -12,6 +12,8 @@ import FormError from "../../components/auth/FormError";
 
 const REGISTER_FIELDS = new Set(["name", "email", "phone", "password"]);
 
+const BOOKING_PATHS = new Set(["/booking", "/booking/confirmation"]);
+
 export default function RegisterPage() {
   const { showToast } = useToast();
 
@@ -19,6 +21,7 @@ export default function RegisterPage() {
   const location = useLocation();
 
   const from = location.state?.from;
+  const isBookingFlow = BOOKING_PATHS.has(from?.pathname);
 
   const {
     register,
@@ -51,9 +54,14 @@ export default function RegisterPage() {
       // The backend automatically assigns the CUSTOMER role.
       await api.post("/auth/register", payload);
 
-      showToast("Account created. Please sign in.", "success");
+      showToast(
+        isBookingFlow
+          ? "Account created. Sign in to continue your booking."
+          : "Account created. Please sign in.",
+        "success",
+      );
 
-      // Registration does not return authentication tokens.
+      // Preserve the intended destination after registration.
       navigate("/login", {
         replace: true,
         state: {
@@ -74,11 +82,15 @@ export default function RegisterPage() {
         );
       } else if (info.errorCode === "VALIDATION_ERROR") {
         const { fields, formError } = parseValidationError(info.message);
+
         const rootMessages = formError ? [formError] : [];
 
         Object.entries(fields).forEach(([field, message]) => {
           if (REGISTER_FIELDS.has(field)) {
-            setError(field, { type: "server", message });
+            setError(field, {
+              type: "server",
+              message,
+            });
           } else {
             rootMessages.push(message);
           }
@@ -89,7 +101,9 @@ export default function RegisterPage() {
             message: rootMessages.join(" "),
           });
         } else if (!Object.keys(fields).length) {
-          setError("root", { message: info.message });
+          setError("root", {
+            message: info.message,
+          });
         }
       } else {
         showToast(info.message, "error");
@@ -111,8 +125,48 @@ export default function RegisterPage() {
         </h1>
 
         <p className="mt-2 text-sm text-muted">
-          Enter your details to get started.
+          {isBookingFlow
+            ? "Create your Blissora account to continue your appointment."
+            : "Enter your details to get started."}
         </p>
+
+        {/* Booking context */}
+        {isBookingFlow && (
+          <div
+            className="
+              mt-5 flex items-start gap-3 rounded-xl
+              border border-brand-accent/30
+              bg-brand-soft p-4
+            "
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="mt-0.5 h-5 w-5 shrink-0 text-brand"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M16 3v4M8 3v4M3 10h18" />
+              <path d="m9 15 2 2 4-4" />
+            </svg>
+
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs font-semibold text-brand">
+                Your booking selections are saved
+              </p>
+
+              <p className="text-xs leading-5 text-muted">
+                Create your account and sign in to return to your selected
+                treatment, professional and time. Availability will be checked
+                again before booking.
+              </p>
+            </div>
+          </div>
+        )}
 
         <form
           onSubmit={handleSubmit(onSubmit)}

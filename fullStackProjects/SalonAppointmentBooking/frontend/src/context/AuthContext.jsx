@@ -18,7 +18,7 @@ import {
   refreshTokens,
   unwrapApiData,
   invalidateRefreshSession,
-} from "../api/client";
+} from "../api/client.api";
 
 import { useToast } from "./ToastContext";
 
