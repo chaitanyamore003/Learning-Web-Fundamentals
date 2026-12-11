@@ -39,9 +39,27 @@ const deleteReviewController = handle((req) =>
   reviewService.deleteReview(req.user.id, req.validatedParams.id),
 );
 
+// List public reviews
+const listPublicReviewsController = handle((req) =>
+  reviewService.listPublicReviews(req.validatedQuery),
+);
+
+// Get a review for a customer's appointment
+const getAppointmentReviewController = handle((req) =>
+  reviewService.getAppointmentReview(req.user.id, req.validatedParams.id),
+);
+
+// List reviews received by the staff member
+const listStaffReviewsController = handle((req) =>
+  reviewService.listStaffReviews(req.user.id),
+);
+
 module.exports = {
   createReviewController,
   listCustomerReviewsController,
   updateReviewController,
   deleteReviewController,
+  getAppointmentReviewController,
+  listStaffReviewsController,
+  listPublicReviewsController,
 };

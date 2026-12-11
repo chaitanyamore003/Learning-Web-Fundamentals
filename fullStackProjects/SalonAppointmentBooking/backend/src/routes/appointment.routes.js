@@ -22,6 +22,9 @@ const {
 } = require("../validators/appointment.validator");
 
 const controller = require("../controllers/appointment.controller");
+const {
+  getAppointmentReviewController,
+} = require("../controllers/review.controller");
 
 const router = express.Router();
 
@@ -76,6 +79,12 @@ router.get(
   "/:id/invoice",
   validateParams(appointmentIdSchema),
   controller.downloadAppointmentInvoiceController,
+);
+
+router.get(
+  "/:id/review",
+  validateParams(appointmentIdSchema),
+  getAppointmentReviewController,
 );
 
 module.exports = router;

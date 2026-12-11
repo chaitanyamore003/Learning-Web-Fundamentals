@@ -1,17 +1,18 @@
 const ApiError = require("../utils/ApiError");
 const { verifyAccessToken } = require("../utils/token");
+const { Users } = require("../models");
 
-const requireAuth = (req, res, next) => {
+// Authenticate the token and verify active account status
+const requireAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
-  // 1. No Authorization header at all
   if (!authHeader) {
     return next(new ApiError(401, "UNAUTHORIZED", "Authentication required"));
   }
 
-  // 2. Header present, but not "Bearer <token>" format
   const parts = authHeader.split(" ");
-  if (parts[0] !== "Bearer" || !parts[1]) {
+
+  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1]) {
     return next(
       new ApiError(
         401,
@@ -23,11 +24,10 @@ const requireAuth = (req, res, next) => {
 
   const token = parts[1];
 
-  // 3. Verify token
+  let decoded;
+
   try {
-    const decoded = verifyAccessToken(token);
-    req.user = decoded;
-    return next();
+    decoded = verifyAccessToken(token);
   } catch (err) {
     if (err.name === "TokenExpiredError") {
       return next(
@@ -42,6 +42,25 @@ const requireAuth = (req, res, next) => {
     return next(
       new ApiError(401, "INVALID_TOKEN", "Invalid authentication token"),
     );
+  }
+
+  try {
+    const user = await Users.findByPk(decoded.id, {
+      attributes: ["id", "role", "isActive"],
+    });
+
+    if (!user || !user.isActive) {
+      return next(new ApiError(403, "ACCOUNT_INACTIVE", "Account is inactive"));
+    }
+
+    req.user = {
+      ...decoded,
+      role: user.role,
+    };
+
+    return next();
+  } catch (err) {
+    return next(err);
   }
 };
 

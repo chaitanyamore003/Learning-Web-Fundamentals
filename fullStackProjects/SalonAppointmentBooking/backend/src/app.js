@@ -22,6 +22,10 @@ const appointmentRoutes = require("./routes/appointment.routes");
 const staffAppointmentRoutes = require("./routes/staffAppointment.routes");
 const adminAppointmentRoutes = require("./routes/adminAppointment.routes");
 const reviewRoutes = require("./routes/review.routes");
+const staffReviewRoutes = require("./routes/staffReview.routes");
+const adminUserRoutes = require("./routes/adminUser.routes");
+const adminCatalogRoutes = require("./routes/adminCatalog.routes");
+const adminDashboardRoutes = require("./routes/adminDashboard.routes");
 
 const app = express();
 if (process.env.NODE_ENV === "development") {
@@ -36,17 +40,24 @@ app.use("/api/v1/health", healthRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/services", serviceRoutes);
+app.use("/api/v1/admin/users", adminUserRoutes);
+app.use("/api/v1/admin/dashboard", adminDashboardRoutes);
+app.use("/api/v1/admin", adminCatalogRoutes);
 app.use("/api/v1/admin", adminRoutes);
+
+// Specific staff sub-resources FIRST
+app.use("/api/v1/staff/reviews", staffReviewRoutes);
+app.use("/api/v1/staff/appointments", staffAppointmentRoutes);
+
+// Then the generic staff router
 app.use("/api/v1/staff", staffRoutes);
+
 app.use("/api/v1/salon-hours", salonHoursRoutes);
 app.use("/api/v1/availability", availabiliyRoutes);
 app.use("/api/v1/appointments", appointmentRoutes);
 app.use("/api/v1/reviews", reviewRoutes);
 
-app.use("/api/v1/staff/appointments", staffAppointmentRoutes);
-
 app.use("/api/v1/admin/appointments", adminAppointmentRoutes);
-
 app.use(notFoundHandler);
 app.use(errorHandler);
 

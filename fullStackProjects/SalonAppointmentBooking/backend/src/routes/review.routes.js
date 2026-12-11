@@ -9,12 +9,14 @@ const requireRole = require("../middlewares/role.middleware");
 const {
   validateBody,
   validateParams,
+  validateQuery,
 } = require("../middlewares/validate.middleware");
 
 const {
   reviewIdSchema,
   createReviewSchema,
   updateReviewSchema,
+  publicReviewsQuerySchema,
 } = require("../validators/review.validator");
 
 const {
@@ -22,9 +24,17 @@ const {
   listCustomerReviewsController,
   updateReviewController,
   deleteReviewController,
+  listPublicReviewsController,
 } = require("../controllers/review.controller");
 
 const router = express.Router();
+
+// Public review endpoint
+router.get(
+  "/",
+  validateQuery(publicReviewsQuerySchema),
+  listPublicReviewsController,
+);
 
 router.use(requireAuth);
 router.use(requireRole("CUSTOMER"));
