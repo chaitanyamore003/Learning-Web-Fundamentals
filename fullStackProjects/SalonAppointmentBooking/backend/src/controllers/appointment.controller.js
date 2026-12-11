@@ -10,6 +10,11 @@ const {
   sendAppointmentNotification,
 } = require("../services/notification.service");
 
+const {
+  getCustomerInvoice,
+  sendCompletedAppointmentInvoice,
+} = require("../services/invoice.service");
+
 const { verifyAppointmentPayment } = require("../services/payment.service");
 
 // Wrap service calls in a standard HTTP response
@@ -21,7 +26,13 @@ const handle =
 
       if (notificationType) {
         try {
-          await sendAppointmentNotification(result, notificationType);
+          if (notificationType === "invoice") {
+            if (result.status === "COMPLETED") {
+              await sendCompletedAppointmentInvoice(result.id);
+            }
+          } else {
+            await sendAppointmentNotification(result, notificationType);
+          }
         } catch (err) {
           console.error("Appointment notification failed:", err.message);
         }
@@ -35,7 +46,6 @@ const handle =
       return next(err);
     }
   };
-
 // Handle appointment listing requests
 const list = (service) =>
   handle((req) => service(req.user.id, req.validatedQuery));
@@ -81,6 +91,24 @@ const verifyAppointmentPaymentController = handle(async (req) => {
   };
 });
 
+// Download the customer's appointment invoice
+const downloadAppointmentInvoiceController = async (req, res, next) => {
+  try {
+    const { filename, pdf } = await getCustomerInvoice(
+      req.user.id,
+      req.validatedParams.id,
+    );
+
+    res.setHeader("Cache-Control", "private, no-store");
+
+    res.attachment(filename);
+
+    return res.send(pdf);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
   createAppointmentController,
 
@@ -112,6 +140,7 @@ module.exports = {
 
   updateStaffAppointmentStatusController: modify(
     staffAppointmentService.updateStaffAppointmentStatus,
+    "invoice",
   ),
 
   listAdminAppointmentsController: list(
@@ -134,6 +163,8 @@ module.exports = {
 
   updateAdminAppointmentStatusController: modify(
     adminAppointmentService.updateAdminAppointmentStatus,
+    "invoice",
   ),
   verifyAppointmentPaymentController,
+  downloadAppointmentInvoiceController,
 };

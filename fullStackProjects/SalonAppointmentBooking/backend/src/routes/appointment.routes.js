@@ -72,4 +72,10 @@ router.post(
   controller.verifyAppointmentPaymentController,
 );
 
+router.get(
+  "/:id/invoice",
+  validateParams(appointmentIdSchema),
+  controller.downloadAppointmentInvoiceController,
+);
+
 module.exports = router;

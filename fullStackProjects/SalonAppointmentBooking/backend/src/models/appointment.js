@@ -147,6 +147,12 @@ module.exports = (sequelize, DataTypes) => {
       onUpdate: "CASCADE",
       onDelete: "RESTRICT",
     });
+    Appointment.hasOne(models.Review, {
+      foreignKey: "appointmentId",
+      as: "review",
+      onUpdate: "CASCADE",
+      onDelete: "RESTRICT",
+    });
   };
 
   return Appointment;

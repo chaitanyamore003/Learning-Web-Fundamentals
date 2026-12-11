@@ -21,6 +21,7 @@ const availabiliyRoutes = require("./routes/availability.routes");
 const appointmentRoutes = require("./routes/appointment.routes");
 const staffAppointmentRoutes = require("./routes/staffAppointment.routes");
 const adminAppointmentRoutes = require("./routes/adminAppointment.routes");
+const reviewRoutes = require("./routes/review.routes");
 
 const app = express();
 if (process.env.NODE_ENV === "development") {
@@ -40,6 +41,7 @@ app.use("/api/v1/staff", staffRoutes);
 app.use("/api/v1/salon-hours", salonHoursRoutes);
 app.use("/api/v1/availability", availabiliyRoutes);
 app.use("/api/v1/appointments", appointmentRoutes);
+app.use("/api/v1/reviews", reviewRoutes);
 
 app.use("/api/v1/staff/appointments", staffAppointmentRoutes);
 

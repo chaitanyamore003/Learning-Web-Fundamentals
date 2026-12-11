@@ -1,7 +1,7 @@
 "use strict";
 
 // Send an email using Brevo
-const sendEmail = async ({ to, subject, html }) => {
+const sendEmail = async ({ to, subject, html, attachments = [] }) => {
   const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
 
@@ -20,8 +20,9 @@ const sendEmail = async ({ to, subject, html }) => {
       to: [{ email: to }],
       subject,
       htmlContent: html,
-    }),
 
+      ...(attachments.length > 0 ? { attachment: attachments } : {}),
+    }),
     signal: AbortSignal.timeout(15000),
   });
 
