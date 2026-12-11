@@ -10,6 +10,8 @@ const {
   sendAppointmentNotification,
 } = require("../services/notification.service");
 
+const { verifyAppointmentPayment } = require("../services/payment.service");
+
 // Wrap service calls in a standard HTTP response
 const handle =
   (action, statusCode = 200, notificationType = null) =>
@@ -50,12 +52,34 @@ const modify = (service, notificationType = null) =>
     notificationType,
   );
 
-// Create a customer appointment
+// Create an appointment awaiting payment
 const createAppointmentController = handle(
   (req) => appointmentService.createAppointment(req.user.id, req.body),
   201,
-  "confirmation",
 );
+
+// Verify payment and send appointment confirmation
+const verifyAppointmentPaymentController = handle(async (req) => {
+  const { appointment, payment, newlyConfirmed } =
+    await verifyAppointmentPayment(
+      req.user.id,
+      req.validatedParams.id,
+      req.body,
+    );
+
+  if (newlyConfirmed) {
+    try {
+      await sendAppointmentNotification(appointment, "confirmation");
+    } catch (err) {
+      console.error("Appointment confirmation email failed:", err.message);
+    }
+  }
+
+  return {
+    ...appointment,
+    payment,
+  };
+});
 
 module.exports = {
   createAppointmentController,
@@ -111,4 +135,5 @@ module.exports = {
   updateAdminAppointmentStatusController: modify(
     adminAppointmentService.updateAdminAppointmentStatus,
   ),
+  verifyAppointmentPaymentController,
 };

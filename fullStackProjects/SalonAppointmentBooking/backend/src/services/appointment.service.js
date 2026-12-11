@@ -9,8 +9,10 @@ const {
   Holiday,
   StaffLeave,
   Appointment,
+  Payment,
 } = require("../models");
 
+const { createRazorpayOrder } = require("./razorpay.service");
 const { Op, Transaction, QueryTypes } = require("sequelize");
 
 const ApiError = require("../utils/ApiError");
@@ -440,7 +442,7 @@ const serializeAppointment = (appointment) => ({
   price: Number(appointment.price),
 });
 
-// Create a confirmed appointment
+// Reserve an appointment and create its payment order
 const createAppointment = async (customerId, payload) => {
   const { staffId, serviceId, startDateTime, notes = null } = payload;
 
@@ -471,14 +473,23 @@ const createAppointment = async (customerId, payload) => {
       transaction,
     });
 
-    ensureBookingDate(slot.startDateTime);
+    ensureBookingDate(startDateTime);
+
+    const amountPaise = Math.round(Number(service.price) * 100);
+
+    if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) {
+      throw new ApiError(
+        400,
+        "INVALID_PAYMENT_AMOUNT",
+        "Service price must be at least ₹1",
+      );
+    }
 
     const appointment = await Appointment.create(
       {
         customerId: customer.id,
         staffId: staff.id,
         serviceId: service.id,
-
         serviceName: service.name,
         price: service.price,
         durationMinutes: service.durationMinutes,
@@ -486,17 +497,77 @@ const createAppointment = async (customerId, payload) => {
 
         ...slot,
 
-        status: APPOINTMENT_STATUS.CONFIRMED,
+        status: APPOINTMENT_STATUS.PENDING_PAYMENT,
 
         notes,
         cancellationReason: null,
         cancelledAt: null,
         rescheduledAt: null,
+        reminderSent: false,
       },
       { transaction },
     );
 
-    return serializeAppointment(appointment);
+    let order;
+
+    try {
+      order = await createRazorpayOrder({
+        amountPaise,
+        receipt: `blissora-${appointment.id}`,
+      });
+    } catch (err) {
+      console.error(
+        "Razorpay order creation failed:",
+        err.statusCode || err.message,
+      );
+
+      throw new ApiError(
+        502,
+        "PAYMENT_ORDER_FAILED",
+        "Unable to create payment order. Please try again",
+      );
+    }
+
+    if (
+      !order.id ||
+      Number(order.amount) !== amountPaise ||
+      order.currency !== "INR" ||
+      order.status !== "created"
+    ) {
+      throw new ApiError(
+        502,
+        "INVALID_PAYMENT_ORDER",
+        "Invalid payment order received",
+      );
+    }
+
+    ensureBookingDate(startDateTime);
+
+    const payment = await Payment.create(
+      {
+        appointmentId: appointment.id,
+        razorpayOrderId: order.id,
+        razorpayPaymentId: null,
+        amountPaise,
+        currency: "INR",
+        status: "PENDING",
+        paidAt: null,
+      },
+      { transaction },
+    );
+
+    return {
+      ...serializeAppointment(appointment),
+
+      payment: {
+        id: payment.id,
+        razorpayOrderId: payment.razorpayOrderId,
+        amountPaise: Number(payment.amountPaise),
+        currency: payment.currency,
+        status: payment.status,
+        keyId: process.env.RAZORPAY_KEY_ID,
+      },
+    };
   });
 };
 
@@ -769,6 +840,7 @@ const rescheduleAppointment = async (customerId, appointmentId, payload) => {
       {
         ...slot,
         rescheduledAt: now,
+        reminderSent: false,
       },
       { transaction },
     );

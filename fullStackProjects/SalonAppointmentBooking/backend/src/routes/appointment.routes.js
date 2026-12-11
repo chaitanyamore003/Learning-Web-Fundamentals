@@ -5,6 +5,7 @@ const express = require("express");
 const requireAuth = require("../middlewares/auth.middleware");
 
 const requireRole = require("../middlewares/role.middleware");
+const { verifyPaymentSchema } = require("../validators/payment.validator");
 
 const {
   validateBody,
@@ -62,6 +63,13 @@ router.patch(
   validateParams(appointmentIdSchema),
   validateBody(rescheduleAppointmentSchema),
   controller.rescheduleAppointmentController,
+);
+
+router.post(
+  "/:id/payment/verify",
+  validateParams(appointmentIdSchema),
+  validateBody(verifyPaymentSchema),
+  controller.verifyAppointmentPaymentController,
 );
 
 module.exports = router;

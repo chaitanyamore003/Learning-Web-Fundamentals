@@ -261,6 +261,7 @@ const rescheduleAdminAppointment = async (adminId, appointmentId, payload) => {
       {
         ...slot,
         rescheduledAt: now,
+        reminderSent: false,
       },
       { transaction },
     );

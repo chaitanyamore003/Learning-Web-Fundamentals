@@ -92,6 +92,11 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.DATE,
         allowNull: true,
       },
+      reminderSent: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
     },
     {
       tableName: "appointments",
@@ -133,6 +138,12 @@ module.exports = (sequelize, DataTypes) => {
     Appointment.belongsTo(models.Service, {
       foreignKey: "serviceId",
       as: "service",
+      onUpdate: "CASCADE",
+      onDelete: "RESTRICT",
+    });
+    Appointment.hasOne(models.Payment, {
+      foreignKey: "appointmentId",
+      as: "payment",
       onUpdate: "CASCADE",
       onDelete: "RESTRICT",
     });
