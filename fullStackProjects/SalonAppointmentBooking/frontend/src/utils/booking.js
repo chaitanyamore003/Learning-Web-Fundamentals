@@ -31,12 +31,38 @@ const currencyFormatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2,
 });
 
+// Safely parse dates and timestamps.
 function parseDate(value) {
-  if (value == null || value === "") return null;
+  if (
+    !(value instanceof Date) &&
+    typeof value !== "string" &&
+    typeof value !== "number"
+  ) {
+    return null;
+  }
+
+  if (typeof value === "string" && !value.trim()) {
+    return null;
+  }
 
   const date = new Date(value);
 
-  return Number.isNaN(date.getTime()) ? null : date;
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+// Support numeric values returned as strings by Sequelize.
+function parseNumber(value) {
+  if (typeof value !== "number" && typeof value !== "string") {
+    return null;
+  }
+
+  if (typeof value === "string" && !value.trim()) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) ? number : null;
 }
 
 // Validate a calendar date in YYYY-MM-DD format.
@@ -65,9 +91,9 @@ export function getSalonDate(value = new Date()) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-// Add calendar days without depending on the browser timezone.
+// Add calendar days without depending on browser timezone.
 export function addBookingDays(dateString, days) {
-  if (!isValidDateString(dateString) || !Number.isInteger(days)) {
+  if (!isValidDateString(dateString) || !Number.isSafeInteger(days)) {
     return "";
   }
 
@@ -75,7 +101,7 @@ export function addBookingDays(dateString, days) {
 
   date.setUTCDate(date.getUTCDate() + days);
 
-  return date.toISOString().slice(0, 10);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : "";
 }
 
 // Return the allowed booking date range.
@@ -88,17 +114,29 @@ export function getBookingDateRange(now = new Date()) {
   };
 }
 
+// Check whether a date falls within the booking window.
 export function isBookingDateAllowed(dateString, now = new Date()) {
   if (!isValidDateString(dateString)) return false;
 
   const { minDate, maxDate } = getBookingDateRange(now);
 
-  return dateString >= minDate && dateString <= maxDate;
+  return (
+    Boolean(minDate && maxDate) &&
+    dateString >= minDate &&
+    dateString <= maxDate
+  );
 }
 
-// Format either a calendar date or an appointment timestamp.
+// Format a calendar date or appointment timestamp.
 export function formatBookingDate(value) {
-  const date = isValidDateString(value)
+  const calendarDate =
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+  if (calendarDate && !isValidDateString(value)) {
+    return "—";
+  }
+
+  const date = calendarDate
     ? parseDate(`${value}T00:00:00+05:30`)
     : parseDate(value);
 
@@ -112,30 +150,41 @@ export function formatSlotTime(value) {
   return date ? timeFormatter.format(date).toUpperCase() : "—";
 }
 
+// Format the appointment start and end times.
 export function formatSlotRange(startDateTime, endDateTime) {
-  if (!parseDate(startDateTime) || !parseDate(endDateTime)) {
+  const start = parseDate(startDateTime);
+  const end = parseDate(endDateTime);
+
+  if (!start || !end || end <= start) {
     return "—";
   }
 
-  return `${formatSlotTime(startDateTime)} – ${formatSlotTime(endDateTime)}`;
+  return `${formatSlotTime(start)} – ${formatSlotTime(end)}`;
 }
 
+// Format a complete appointment date and time.
 export function formatAppointmentDateTime(value) {
-  if (!parseDate(value)) return "—";
+  const date = parseDate(value);
 
-  return `${formatBookingDate(value)}, ${formatSlotTime(value)}`;
+  if (!date) return "—";
+
+  return `${formatBookingDate(date)}, ${formatSlotTime(date)}`;
 }
 
-// Format INR amounts.
+// Format INR amounts, including Sequelize decimal strings.
 export function formatPrice(value) {
-  return Number.isFinite(value) && value >= 0
-    ? currencyFormatter.format(value)
+  const amount = parseNumber(value);
+
+  return amount !== null && amount >= 0
+    ? currencyFormatter.format(amount)
     : "—";
 }
 
 // Format treatment duration.
-export function formatDuration(minutes) {
-  if (!Number.isInteger(minutes) || minutes < 0) {
+export function formatDuration(value) {
+  const minutes = parseNumber(value);
+
+  if (!Number.isSafeInteger(minutes) || minutes < 0) {
     return "—";
   }
 
@@ -163,33 +212,54 @@ export function getReservationExpiry(appointment) {
   );
 }
 
-// Client-side expiry estimate. The backend remains authoritative.
+// Client-side expiry estimate.
+// The backend remains the final authority.
 export function isReservationExpired(appointment, now = Date.now()) {
-  if (appointment?.status === "EXPIRED") {
+  if (!appointment) return false;
+
+  if (appointment.status === "EXPIRED") {
     return true;
   }
 
-  if (appointment?.status !== "PENDING_PAYMENT") {
+  if (appointment.status !== "PENDING_PAYMENT") {
     return false;
   }
+
+  if (appointment.payment?.status === "EXPIRED") {
+    return true;
+  }
+
+  const currentTime = parseDate(now);
+
+  if (!currentTime) return false;
 
   const expiry = getReservationExpiry(appointment);
   const startsAt = parseDate(appointment.startDateTime);
 
   return (
-    (expiry !== null && now >= expiry) ||
-    (startsAt !== null && now >= startsAt.getTime())
+    (expiry !== null && currentTime.getTime() >= expiry) ||
+    (startsAt !== null && currentTime.getTime() >= startsAt.getTime())
   );
 }
 
 // Format remaining reservation time as MM:SS.
 export function formatCountdown(expiry, now = Date.now()) {
-  if (!Number.isFinite(expiry)) return "—";
+  const currentTime = parseDate(now);
 
-  const seconds = Math.max(0, Math.ceil((expiry - now) / 1000));
+  if (!Number.isFinite(expiry) || !currentTime) {
+    return "—";
+  }
+
+  const seconds = Math.max(
+    0,
+    Math.ceil((expiry - currentTime.getTime()) / 1000),
+  );
 
   const minutes = Math.floor(seconds / 60);
   const remaining = seconds % 60;
 
-  return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`;
+  return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(
+    2,
+    "0",
+  )}`;
 }

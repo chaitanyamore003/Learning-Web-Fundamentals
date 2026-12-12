@@ -4,6 +4,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { getAppointmentById } from "../../api/appointment.api";
 import { getErrorInfo } from "../../api/client.api";
 
+import BrandIcon from "../../components/brand/BrandIcon";
+
 import {
   formatBookingDate,
   formatSlotRange,
@@ -11,45 +13,60 @@ import {
   formatPrice,
 } from "../../utils/booking";
 
-import BrandIcon from "../../components/brand/BrandIcon";
-
-const FOCUS = `
+const PRIMARY = `
+  inline-flex min-h-[44px] items-center justify-center
+  gap-2 rounded-xl bg-brand px-5 py-3
+  text-sm font-semibold !text-white
+  transition-colors hover:bg-brand-hover
   focus-visible:outline-none focus-visible:ring-2
   focus-visible:ring-brand focus-visible:ring-offset-2
 `;
 
-const PRIMARY = `
-  ${FOCUS}
-  flex min-h-12 items-center justify-center gap-2
-  rounded-xl bg-brand px-5 py-3
-  text-sm font-semibold !text-white
-  transition-colors hover:bg-brand-hover
-  motion-reduce:transition-none
-`;
-
 const SECONDARY = `
-  ${FOCUS}
-  flex min-h-12 items-center justify-center gap-2
-  rounded-xl border border-line bg-surface px-5 py-3
-  text-sm font-semibold !text-ink
+  inline-flex min-h-[44px] items-center justify-center
+  gap-2 rounded-xl border border-line bg-surface
+  px-5 py-3 text-sm font-semibold !text-ink
   transition-colors hover:border-brand-accent
-  hover:bg-brand-soft hover:!text-brand
-  motion-reduce:transition-none
+  hover:bg-brand-soft
+  focus-visible:outline-none focus-visible:ring-2
+  focus-visible:ring-brand focus-visible:ring-offset-2
 `;
 
-const STATUS_LABELS = {
-  PENDING_PAYMENT: "Pending payment",
-  CONFIRMED: "Confirmed",
-  COMPLETED: "Completed",
-  CANCELLED: "Cancelled",
-  NO_SHOW: "No-show",
-  EXPIRED: "Expired",
-};
-
-const PAYMENT_LABELS = {
-  PENDING: "Pending",
-  PAID: "Paid",
-  EXPIRED: "Expired",
+const STATUS_CONTENT = {
+  PENDING_PAYMENT: {
+    title: "Payment pending",
+    description:
+      "Your payment has not been verified. This appointment is not yet confirmed.",
+    style: "bg-warning-soft text-warning",
+  },
+  CONFIRMED: {
+    title: "Checking payment status",
+    description:
+      "Your appointment is marked confirmed, but its paid status could not be verified.",
+    style: "bg-warning-soft text-warning",
+  },
+  COMPLETED: {
+    title: "Appointment completed",
+    description:
+      "Your appointment has been completed. Visit its details to manage your review and access any available invoice.",
+    style: "bg-brand-soft text-brand",
+  },
+  CANCELLED: {
+    title: "Appointment cancelled",
+    description: "This appointment has been cancelled.",
+    style: "bg-danger-soft text-danger",
+  },
+  NO_SHOW: {
+    title: "Appointment marked as no-show",
+    description: "This appointment is recorded as a no-show.",
+    style: "bg-canvas text-muted",
+  },
+  EXPIRED: {
+    title: "Reservation expired",
+    description:
+      "Your reservation has expired. Please create a new booking if you still wish to visit.",
+    style: "bg-warning-soft text-warning",
+  },
 };
 
 function DetailRow({ label, value }) {
@@ -60,14 +77,9 @@ function DetailRow({ label, value }) {
       border-b border-line py-3.5 last:border-b-0
     "
     >
-      <dt className="shrink-0 text-sm text-muted">{label}</dt>
+      <dt className="text-sm text-muted">{label}</dt>
 
-      <dd
-        className="
-        min-w-0 break-words text-right
-        text-sm font-semibold text-ink
-      "
-      >
+      <dd className="min-w-0 break-words text-right text-sm font-semibold text-ink">
         {value ?? "—"}
       </dd>
     </div>
@@ -78,360 +90,347 @@ function ConfirmationSkeleton() {
   return (
     <div
       role="status"
-      aria-label="Checking appointment confirmation"
+      aria-label="Verifying appointment confirmation"
       className="
-        animate-pulse overflow-hidden rounded-panel
-        border border-line bg-surface shadow-soft
-        motion-reduce:animate-none
+        flex animate-pulse flex-col items-center gap-5
+        rounded-panel border border-line bg-surface p-8
+        shadow-soft motion-reduce:animate-none
       "
     >
-      <div aria-hidden="true" className="flex flex-col items-center gap-4 p-8">
-        <div className="h-16 w-16 rounded-full bg-brand-soft" />
-        <div className="h-8 w-3/4 max-w-xs rounded-lg bg-line" />
-        <div className="h-4 w-4/5 max-w-sm rounded bg-brand-soft" />
-      </div>
-
-      <div
-        aria-hidden="true"
-        className="space-y-5 border-t border-line p-6 sm:p-8"
-      >
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex justify-between gap-6">
-            <div className="h-4 w-24 rounded bg-brand-soft" />
-            <div className="h-4 w-32 rounded bg-line" />
-          </div>
-        ))}
-
-        <div className="h-12 rounded-xl bg-brand-soft" />
-      </div>
+      <div className="h-16 w-16 rounded-full bg-brand-soft" />
+      <div className="h-7 w-2/3 rounded bg-line" />
+      <div className="h-4 w-3/4 rounded bg-brand-soft" />
+      <div className="h-56 w-full rounded-xl bg-canvas" />
+      <div className="h-12 w-full rounded-xl bg-brand-soft" />
     </div>
   );
 }
 
-function ConfirmationError({ title, description, onRetry }) {
+function ConfirmationError({ message, onRetry }) {
   return (
-    <div
+    <section
+      role="alert"
       className="
-      flex flex-col items-center gap-5 rounded-panel
-      border border-line bg-surface p-8
-      text-center shadow-soft sm:p-12
-    "
+        flex flex-col items-center gap-5 rounded-panel
+        border border-line bg-surface p-8 text-center shadow-soft
+      "
     >
       <span
         className="
-        flex h-16 w-16 items-center justify-center
-        rounded-full bg-brand-soft text-brand
+        flex h-14 w-14 items-center justify-center
+        rounded-full bg-danger-soft text-danger
       "
       >
-        <BrandIcon name="info" size={30} />
+        <BrandIcon name="info" size={26} />
       </span>
 
-      <div className="flex flex-col gap-3">
-        <h1
-          className="
-          font-display !text-2xl !font-extrabold
-          !tracking-tight text-ink
-        "
-        >
-          {title}
-        </h1>
+      <h1 className="font-display !text-2xl !font-extrabold text-ink">
+        Appointment unavailable
+      </h1>
 
-        <p className="max-w-md text-sm leading-7 text-muted">{description}</p>
-      </div>
+      <p className="max-w-md text-sm leading-6 text-muted">{message}</p>
 
-      <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+      <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
         {onRetry && (
           <button type="button" onClick={onRetry} className={PRIMARY}>
             Try again
           </button>
         )}
 
-        <Link to="/account" className={onRetry ? SECONDARY : PRIMARY}>
-          Go to my account
+        <Link to="/account/appointments" className={SECONDARY}>
+          My appointments
+          <BrandIcon name="arrow" size={17} />
         </Link>
       </div>
-    </div>
+    </section>
   );
 }
 
-function getStatusPresentation(appointment) {
+function ConfirmationContent({ appointment, onRefresh }) {
   const confirmed =
     appointment.status === "CONFIRMED" &&
     appointment.payment?.status === "PAID";
 
-  if (confirmed) {
-    return {
-      confirmed: true,
-      title: "Your appointment is confirmed!",
-      description:
-        "Your test payment has been verified successfully. We look forward to welcoming you to Blissora.",
-    };
-  }
-
-  switch (appointment.status) {
-    case "PENDING_PAYMENT":
-      return {
-        title: "Payment confirmation pending",
+  const content = confirmed
+    ? {
+        title: "Your appointment is confirmed!",
         description:
-          "Your appointment is not confirmed yet. Check its latest status before attempting another booking.",
+          "Your payment has been verified successfully. We look forward to welcoming you to Blissora.",
+        style: "bg-success-soft text-success",
+      }
+    : STATUS_CONTENT[appointment.status] || {
+        title: "Appointment status",
+        description: "View your appointment details for more information.",
+        style: "bg-brand-soft text-brand",
       };
 
-    case "EXPIRED":
-      return {
-        title: "Your reservation has expired",
-        description: "This reservation is no longer available.",
-      };
+  const staffName =
+    appointment.staff?.user?.name || appointment.staffName || "Not specified";
 
-    case "CANCELLED":
-      return {
-        title: "Appointment cancelled",
-        description: "This appointment has been cancelled.",
-      };
+  const detailsPath = `/account/appointments/${encodeURIComponent(appointment.id)}`;
 
-    case "COMPLETED":
-      return {
-        title: "Appointment completed",
-        description: "This appointment has already been completed.",
-      };
-
-    case "NO_SHOW":
-      return {
-        title: "Appointment marked as no-show",
-        description: "This appointment is no longer scheduled.",
-      };
-
-    default:
-      return {
-        title: "Confirmation unavailable",
-        description:
-          "We could not confirm the appointment and payment status. Please check again.",
-      };
-  }
-}
-
-function ConfirmationCard({ appointment, onRefresh }) {
-  const presentation = getStatusPresentation(appointment);
-
-  const confirmed = presentation.confirmed === true;
-
-  const staffName = appointment.staff?.user?.name || appointment.staffName;
-
-  const appointmentStatus = STATUS_LABELS[appointment.status] || "Unknown";
-
-  const paymentStatus =
-    PAYMENT_LABELS[appointment.payment?.status] || "Unavailable";
+  const paymentLabel =
+    {
+      PAID: "Paid",
+      PENDING: "Pending",
+      EXPIRED: "Expired",
+    }[appointment.payment?.status] || "Unavailable";
 
   return (
-    <article
+    <section
       className="
-      overflow-hidden rounded-panel border border-line
-      bg-surface shadow-card
+      flex min-w-0 flex-col gap-6 rounded-panel
+      border border-line bg-surface p-5
+      shadow-card sm:p-8
     "
     >
-      {/* Confirmation header */}
-      <header
-        className={[
-          "flex flex-col items-center gap-4",
-          "border-b border-line p-7 text-center sm:p-10",
-          confirmed ? "bg-success-soft" : "bg-brand-soft/60",
-        ].join(" ")}
-      >
-        <div
-          className={[
-            "flex h-[72px] w-[72px] items-center justify-center",
-            "rounded-full border-4 border-white shadow-soft",
-            confirmed ? "bg-success text-white" : "bg-surface text-brand",
-          ].join(" ")}
-        >
-          <BrandIcon name={confirmed ? "check" : "info"} size={34} />
-        </div>
-
+      {/* Confirmation status */}
+      <header className="flex flex-col items-center gap-4 text-center">
         <span
-          className={[
-            "rounded-full px-3 py-1.5",
-            "text-xs font-semibold",
-            confirmed ? "bg-white text-success" : "bg-surface text-brand",
-          ].join(" ")}
+          aria-hidden="true"
+          className={`
+            flex h-16 w-16 items-center justify-center
+            rounded-full ${content.style}
+          `}
         >
-          {appointmentStatus}
+          <BrandIcon name={confirmed ? "check" : "info"} size={30} />
         </span>
 
         <h1
           className="
-          font-display !text-3xl !font-extrabold
-          !tracking-headline !leading-tight
-          text-ink sm:!text-4xl
+          font-display !text-2xl !font-extrabold
+          !tracking-headline text-ink sm:!text-3xl
         "
         >
-          {presentation.title}
+          {content.title}
         </h1>
 
-        <p className="max-w-md text-sm leading-7 text-muted">
-          {presentation.description}
+        <p className="max-w-md text-sm leading-6 text-muted">
+          {content.description}
         </p>
-      </header>
 
-      <div className="flex flex-col gap-6 p-5 sm:p-8">
-        {/* Appointment reference */}
-        <div
+        <span
           className="
-          flex flex-wrap items-center justify-between gap-3
-          rounded-xl border border-line bg-canvas p-4
+          rounded-full border border-line bg-canvas
+          px-4 py-2 text-xs font-semibold text-muted
         "
         >
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted">
-              Appointment reference
-            </span>
+          Booking reference #{appointment.id}
+        </span>
+      </header>
 
-            <span
-              className="
-              font-display text-lg font-extrabold
-              tracking-tight text-ink
-            "
-            >
-              #{appointment.id}
-            </span>
-          </div>
-
+      {/* Appointment details */}
+      <div
+        className="
+        flex flex-col gap-4 rounded-card
+        border border-line bg-canvas p-5
+      "
+      >
+        <div className="flex items-center gap-3">
           <span
             className="
-            rounded-lg bg-brand-soft px-3 py-1.5
-            text-xs font-semibold text-brand
+            flex h-12 w-12 shrink-0 items-center
+            justify-center rounded-xl bg-brand-soft text-brand
           "
           >
-            Razorpay Test Mode
+            <BrandIcon name="scissors" size={24} />
           </span>
-        </div>
 
-        {/* Treatment information */}
-        <section aria-labelledby="appointment-details-title">
-          <h2
-            id="appointment-details-title"
-            className="
-              mb-3 font-display !text-lg
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2
+              className="
+              break-words font-display !text-lg
               !font-extrabold text-ink
             "
-          >
-            Appointment details
-          </h2>
+            >
+              {appointment.serviceName || "Salon appointment"}
+            </h2>
 
-          <dl>
-            <DetailRow label="Treatment" value={appointment.serviceName} />
+            <p className="text-sm text-muted">With {staffName}</p>
+          </div>
+        </div>
 
-            <DetailRow label="Professional" value={staffName} />
+        <dl className="border-t border-line pt-1">
+          <DetailRow
+            label="Appointment date"
+            value={formatBookingDate(appointment.startDateTime)}
+          />
 
-            <DetailRow
-              label="Date"
-              value={formatBookingDate(appointment.startDateTime)}
-            />
+          <DetailRow
+            label="Time (IST)"
+            value={formatSlotRange(
+              appointment.startDateTime,
+              appointment.endDateTime,
+            )}
+          />
 
-            <DetailRow
-              label="Time (IST)"
-              value={formatSlotRange(
-                appointment.startDateTime,
-                appointment.endDateTime,
-              )}
-            />
+          <DetailRow
+            label="Duration"
+            value={formatDuration(appointment.durationMinutes)}
+          />
 
-            <DetailRow
-              label="Duration"
-              value={formatDuration(appointment.durationMinutes)}
-            />
+          <DetailRow label="Payment status" value={paymentLabel} />
+        </dl>
 
-            <DetailRow
-              label="Payment status"
-              value={
-                <span
-                  className={
-                    appointment.payment?.status === "PAID"
-                      ? "text-success"
-                      : "text-muted"
-                  }
-                >
-                  {paymentStatus}
-                </span>
-              }
-            />
-          </dl>
-        </section>
-
-        {/* Stored appointment price */}
         <div
           className="
           flex items-center justify-between gap-4
-          rounded-xl border border-line bg-brand-soft/60 p-5
+          rounded-xl border border-line bg-surface p-4
         "
         >
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold text-ink">
-              Appointment amount
-            </span>
-
-            <span className="text-xs text-muted">INR · Test Mode</span>
-          </div>
+          <span className="text-sm font-semibold text-ink">
+            {appointment.payment?.status === "PAID"
+              ? "Amount paid"
+              : "Appointment amount"}
+          </span>
 
           <span
             className="
-            font-display text-2xl font-extrabold
-            tracking-tight text-brand
+            font-display text-2xl font-extrabold text-brand
           "
           >
             {formatPrice(appointment.price)}
           </span>
         </div>
+      </div>
 
-        {/* Confirmation information */}
-        {confirmed && (
-          <div
-            className="
-            flex items-start gap-3 rounded-xl
-            border border-line bg-canvas p-4
-          "
-          >
-            <span className="mt-0.5 shrink-0 text-brand">
-              <BrandIcon name="info" size={19} />
-            </span>
+      {/* Payment mode disclosure */}
+      <div
+        className="
+        flex items-start gap-3 rounded-xl
+        bg-brand-soft p-4
+      "
+      >
+        <span className="mt-0.5 shrink-0 text-brand">
+          <BrandIcon name="info" size={18} />
+        </span>
 
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-ink">What's next?</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-semibold text-brand">Razorpay Test Mode</p>
 
-              <p className="text-xs leading-6 text-muted">
-                Your booking details are saved in your account. A confirmation
-                email will be sent by our booking system.
-              </p>
-            </div>
-          </div>
+          <p className="text-xs leading-5 text-muted">
+            This booking uses a demonstration payment system. No real payment is
+            collected.
+          </p>
+        </div>
+      </div>
+
+      {/* Customer appointment navigation */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link to={detailsPath} className={PRIMARY}>
+          View appointment
+          <BrandIcon name="arrow" size={17} />
+        </Link>
+
+        <Link to="/account/appointments" className={SECONDARY}>
+          My appointments
+        </Link>
+      </div>
+
+      {/* Additional status-specific actions */}
+      {!confirmed &&
+        ["PENDING_PAYMENT", "CONFIRMED"].includes(appointment.status) && (
+          <button type="button" onClick={onRefresh} className={SECONDARY}>
+            Refresh appointment status
+          </button>
         )}
 
-        {/* Navigation actions */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link to="/account" className={PRIMARY}>
-            Go to my account
-            <BrandIcon name="arrow" size={17} />
-          </Link>
+      {["EXPIRED", "CANCELLED"].includes(appointment.status) && (
+        <Link to="/booking" className={SECONDARY}>
+          Book another appointment
+        </Link>
+      )}
 
-          {confirmed || appointment.status === "EXPIRED" ? (
-            <Link to="/services" className={SECONDARY}>
-              Explore treatments
-            </Link>
-          ) : (
-            <button type="button" onClick={onRefresh} className={SECONDARY}>
-              Check latest status
-            </button>
-          )}
-        </div>
-
-        <p
-          className="
-          text-center text-xs !leading-5 text-muted
+      <Link
+        to="/"
+        className="
+          self-center rounded-lg px-3 py-2
+          text-sm font-semibold !text-brand hover:underline
+          focus-visible:outline-none focus-visible:ring-2
+          focus-visible:ring-brand
         "
-        >
-          This is a demonstration booking using Razorpay Test Mode. No real
-          payment has been charged.
-        </p>
-      </div>
-    </article>
+      >
+        Back to home
+      </Link>
+    </section>
+  );
+}
+
+function AppointmentConfirmation({ appointmentId }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const current = result?.attempt === attempt ? result : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadAppointment() {
+      try {
+        const data = await getAppointmentById(appointmentId, {
+          signal: controller.signal,
+        });
+
+        if (controller.signal.aborted) return;
+
+        const appointment = data?.appointment || data;
+
+        if (
+          !appointment ||
+          String(appointment.id) !== appointmentId ||
+          typeof appointment.status !== "string"
+        ) {
+          throw new Error("Unexpected appointment response.");
+        }
+
+        setResult({
+          attempt,
+          appointment,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+
+        const info = getErrorInfo(error);
+        const unavailable = [403, 404].includes(info.status);
+
+        setResult({
+          attempt,
+          unavailable,
+          error: unavailable
+            ? "This appointment does not exist or is not accessible from your account."
+            : (error?.response ? info.message : error?.message) ||
+              "Unable to retrieve appointment confirmation.",
+        });
+      }
+    }
+
+    void loadAppointment();
+
+    return () => controller.abort();
+  }, [appointmentId, attempt]);
+
+  function refresh() {
+    setAttempt((previous) => previous + 1);
+  }
+
+  if (!current) {
+    return <ConfirmationSkeleton />;
+  }
+
+  if (current.error) {
+    return (
+      <ConfirmationError
+        message={current.error}
+        onRetry={current.unavailable ? undefined : refresh}
+      />
+    );
+  }
+
+  return (
+    <ConfirmationContent
+      appointment={current.appointment}
+      onRefresh={refresh}
+    />
   );
 }
 
@@ -444,126 +443,18 @@ export default function BookingConfirmationPage() {
     /^[1-9]\d*$/.test(appointmentId) &&
     Number.isSafeInteger(Number(appointmentId));
 
-  const [result, setResult] = useState(null);
-  const [loadAttempt, setLoadAttempt] = useState(0);
-
-  const requestKey = JSON.stringify([appointmentId, loadAttempt]);
-
-  const current = result?.key === requestKey ? result : null;
-
-  function refresh() {
-    setLoadAttempt((attempt) => attempt + 1);
-  }
-
-  useEffect(() => {
-    if (!validId) return;
-
-    const controller = new AbortController();
-
-    async function loadAppointment() {
-      try {
-        const response = await getAppointmentById(appointmentId, {
-          signal: controller.signal,
-        });
-
-        if (controller.signal.aborted) return;
-
-        const appointment = response?.appointment || response;
-
-        if (
-          !appointment ||
-          String(appointment.id) !== appointmentId ||
-          typeof appointment.status !== "string"
-        ) {
-          throw new Error("Unexpected appointment response.");
-        }
-
-        setResult({
-          key: requestKey,
-          appointment,
-        });
-      } catch (error) {
-        if (controller.signal.aborted) return;
-
-        const info = getErrorInfo(error);
-
-        setResult({
-          key: requestKey,
-          error: {
-            status: info.status,
-            message: info.message || "Unable to retrieve appointment details.",
-          },
-        });
-      }
-    }
-
-    void loadAppointment();
-
-    return () => controller.abort();
-  }, [appointmentId, validId, requestKey]);
-
-  const unavailable =
-    current?.error?.status === 404 || current?.error?.status === 403;
-
   return (
-    <section
-      aria-label="Booking confirmation"
-      className="bl-container min-h-[75vh] pb-16 pt-8 sm:pt-10"
-    >
-      <div className="mx-auto max-w-[680px]">
-        {/* Breadcrumb */}
-        <nav
-          aria-label="Breadcrumb"
-          className="
-            mb-7 flex flex-wrap items-center justify-center
-            gap-2 text-xs text-muted
-          "
-        >
-          <Link to="/" className={`${FOCUS} hover:text-brand`}>
-            Home
-          </Link>
-
-          <BrandIcon name="chevron" size={14} />
-
-          <Link to="/services" className={`${FOCUS} hover:text-brand`}>
-            Treatments
-          </Link>
-
-          <BrandIcon name="chevron" size={14} />
-
-          <span aria-current="page" className="font-semibold text-ink">
-            Booking confirmation
-          </span>
-        </nav>
-
-        {!validId ? (
-          <ConfirmationError
-            title="Invalid appointment reference"
-            description="A valid appointment reference is required to view booking confirmation."
-          />
-        ) : !current ? (
-          <ConfirmationSkeleton />
-        ) : current.error ? (
-          <ConfirmationError
-            title={
-              unavailable
-                ? "Appointment unavailable"
-                : "Unable to verify appointment"
-            }
-            description={
-              unavailable
-                ? "This appointment does not exist or is not accessible from your account."
-                : current.error.message
-            }
-            onRetry={unavailable ? undefined : refresh}
+    <div className="bl-container">
+      <div className="mx-auto w-full max-w-[640px] py-8 sm:py-12">
+        {validId ? (
+          <AppointmentConfirmation
+            key={appointmentId}
+            appointmentId={appointmentId}
           />
         ) : (
-          <ConfirmationCard
-            appointment={current.appointment}
-            onRefresh={refresh}
-          />
+          <ConfirmationError message="The booking confirmation link contains an invalid appointment reference." />
         )}
       </div>
-    </section>
+    </div>
   );
 }

@@ -51,6 +51,19 @@ const appointmentReadIncludes = [
       },
     ],
   },
+  {
+    model: Payment,
+    as: "payment",
+    attributes: [
+      "id",
+      "razorpayOrderId",
+      "amountPaise",
+      "currency",
+      "status",
+      "paidAt",
+    ],
+    required: false,
+  },
 ];
 
 // Start a managed booking transaction

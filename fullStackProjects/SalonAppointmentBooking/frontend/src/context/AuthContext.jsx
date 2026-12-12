@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   api,
@@ -22,32 +22,38 @@ import {
 
 import { useToast } from "./ToastContext";
 
-// ---------------------------------------------------------------------------
-// Configuration
-// ---------------------------------------------------------------------------
+// ============================================================
+// CONFIGURATION
+// ============================================================
 
 const AuthContext = createContext(null);
 
 const VALID_ROLES = new Set(["CUSTOMER", "STAFF", "ADMIN"]);
+
+const ACCOUNT_DISABLED_CODES = new Set([
+  "ACCOUNT_DISABLED",
+  "ACCOUNT_INACTIVE",
+]);
 
 const SESSION_FAILURE_CODES = new Set([
   "UNAUTHORIZED",
   "INVALID_TOKEN",
   "INVALID_REFRESH_TOKEN",
   "REFRESH_TOKEN_EXPIRED",
-  "ACCOUNT_DISABLED",
+  ...ACCOUNT_DISABLED_CODES,
   "CLIENT_NO_REFRESH_TOKEN",
   "CLIENT_INVALID_REFRESH_RESPONSE",
   "CLIENT_REFRESH_STORAGE_UNAVAILABLE",
 ]);
 
-// ---------------------------------------------------------------------------
-// Authentication helpers
-// ---------------------------------------------------------------------------
+// ============================================================
+// AUTHENTICATION HELPERS
+// ============================================================
 
 function createAuthError(code, message) {
   const error = new Error(message);
   error.code = code;
+
   return error;
 }
 
@@ -116,10 +122,11 @@ function isSessionFailure(error) {
 }
 
 function getSessionFailureMessage(errorCode) {
-  switch (errorCode) {
-    case "ACCOUNT_DISABLED":
-      return "Your account has been disabled.";
+  if (ACCOUNT_DISABLED_CODES.has(errorCode)) {
+    return "Your account has been disabled.";
+  }
 
+  switch (errorCode) {
     case "CLIENT_REFRESH_STORAGE_UNAVAILABLE":
       return "Your browser could not restore your session.";
 
@@ -131,52 +138,50 @@ function getSessionFailureMessage(errorCode) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Authentication provider
-// ---------------------------------------------------------------------------
+// ============================================================
+// AUTHENTICATION PROVIDER
+// ============================================================
 
 export function AuthProvider({ children }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { showToast } = useToast();
 
-  // Authentication state.
   const [user, setUserState] = useState(null);
   const [accessToken, setAccessTokenState] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  // Retains recoverable session restoration errors.
   const [sessionError, setSessionError] = useState(null);
 
-  // Axios interceptors need synchronous access to the token.
+  // Synchronous access for Axios interceptors.
   const accessTokenRef = useRef(null);
 
-  // Prevent outdated authentication operations from modifying
-  // a session that has already been cleared or replaced.
+  // Prevent outdated operations from restoring old sessions.
   const sessionVersionRef = useRef(0);
   const loginAttemptRef = useRef(0);
 
-  // Keep navigation and notifications current without restarting
-  // the authentication bootstrap when their identities change.
+  // Keep navigation, location and notifications current
+  // without restarting authentication initialization.
   const uiRef = useRef({
     navigate,
+    location,
     showToast,
   });
 
   useEffect(() => {
     uiRef.current = {
       navigate,
+      location,
       showToast,
     };
-  }, [navigate, showToast]);
+  }, [navigate, location, showToast]);
 
-  // -------------------------------------------------------------------------
-  // Apply authenticated session
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // APPLY AUTHENTICATED SESSION
+  // ==========================================================
 
   const applyAuth = useCallback((data) => {
     validateAuthResponse(data);
 
-    // Update the token ref synchronously for Axios interceptors.
     accessTokenRef.current = data.accessToken;
 
     setAccessTokenState(data.accessToken);
@@ -184,17 +189,15 @@ export function AuthProvider({ children }) {
     setSessionError(null);
   }, []);
 
-  // -------------------------------------------------------------------------
-  // Clear authenticated session
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // CLEAR AUTHENTICATED SESSION
+  // ==========================================================
 
   const clearAuth = useCallback(() => {
-    // Invalidate pending authentication operations.
     sessionVersionRef.current += 1;
     loginAttemptRef.current += 1;
 
-    // Prevent pending refresh responses from restoring
-    // a session after logout or authentication failure.
+    // Invalidate pending refresh requests in the API client.
     invalidateRefreshSession();
 
     accessTokenRef.current = null;
@@ -207,38 +210,52 @@ export function AuthProvider({ children }) {
     removeRefreshToken();
   }, []);
 
-  // -------------------------------------------------------------------------
-  // Handle permanent authentication failure
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // PERMANENT AUTHENTICATION FAILURE
+  // ==========================================================
 
   const endSession = useCallback(
     (message, redirectToLogin = true) => {
+      const {
+        navigate: currentNavigate,
+        location: currentLocation,
+        showToast: currentShowToast,
+      } = uiRef.current;
+
+      // Preserve the requested destination before clearing auth.
+      const from = {
+        pathname: currentLocation.pathname,
+        search: currentLocation.search,
+        hash: currentLocation.hash,
+      };
+
       clearAuth();
 
       if (message) {
-        uiRef.current.showToast(message, "error");
+        currentShowToast(message, "error");
       }
 
       if (redirectToLogin) {
-        uiRef.current.navigate("/login", {
+        currentNavigate("/login", {
           replace: true,
+          state: { from },
         });
       }
     },
     [clearAuth],
   );
 
-  // -------------------------------------------------------------------------
-  // Register Axios authentication bridge
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // AXIOS AUTHENTICATION BRIDGE
+  // ==========================================================
 
   useEffect(() => {
     registerAuthHandlers({
       getAccessToken: () => accessTokenRef.current,
 
       setTokens: (data) => {
-        // client.js has already persisted the rotated refresh token.
-        // This callback only updates React authentication state.
+        // The API client has already persisted the rotated
+        // refresh token. Only update React authentication state.
         applyAuth(data);
       },
 
@@ -256,9 +273,9 @@ export function AuthProvider({ children }) {
     };
   }, [applyAuth, endSession]);
 
-  // -------------------------------------------------------------------------
-  // Restore an existing session
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // SESSION RESTORATION
+  // ==========================================================
 
   const restoreSession = useCallback(
     async (isActive = () => true) => {
@@ -282,18 +299,16 @@ export function AuthProvider({ children }) {
           return null;
         }
 
-        // Always use the shared refresh singleton.
-        //
-        // This prevents duplicate refresh requests during
-        // React StrictMode and concurrent API calls.
+        // Share refresh requests with Axios interceptors,
+        // including during React StrictMode initialization.
         const data = await refreshTokens();
 
         if (!isCurrentSession()) {
           return null;
         }
 
-        // Tokens and user information have already been
-        // applied through the authentication bridge.
+        // Authentication state has already been updated
+        // through the registered bridge.
         return data.user;
       } catch (error) {
         if (!isCurrentSession()) {
@@ -302,20 +317,20 @@ export function AuthProvider({ children }) {
 
         const info = getErrorInfo(error);
 
-        // An older operation must not modify a newer session.
         if (info.errorCode === "CLIENT_SESSION_CHANGED") {
           return null;
         }
 
         if (isSessionFailure(error)) {
-          const shouldNotify = [
-            "ACCOUNT_DISABLED",
-            "CLIENT_REFRESH_STORAGE_UNAVAILABLE",
-            "CLIENT_INVALID_REFRESH_RESPONSE",
-          ].includes(info.errorCode);
+          const shouldNotify =
+            ACCOUNT_DISABLED_CODES.has(info.errorCode) ||
+            [
+              "CLIENT_REFRESH_STORAGE_UNAVAILABLE",
+              "CLIENT_INVALID_REFRESH_RESPONSE",
+            ].includes(info.errorCode);
 
-          // Do not force a redirect from a public page
-          // during application initialization.
+          // Public pages should remain accessible even when
+          // a previously stored session is no longer valid.
           endSession(
             shouldNotify ? getSessionFailureMessage(info.errorCode) : null,
             false,
@@ -324,9 +339,8 @@ export function AuthProvider({ children }) {
           return null;
         }
 
-        // Temporary network errors or server outages.
-        // Preserve the refresh token so restoration can
-        // be attempted again when connectivity returns.
+        // Temporary connectivity and server errors:
+        // preserve refresh credentials for another attempt.
         setSessionError(info);
 
         uiRef.current.showToast(
@@ -344,10 +358,7 @@ export function AuthProvider({ children }) {
     [endSession],
   );
 
-  // -------------------------------------------------------------------------
-  // Initial session bootstrap
-  // -------------------------------------------------------------------------
-
+  // Initial authentication bootstrap.
   useEffect(() => {
     let cancelled = false;
 
@@ -358,9 +369,9 @@ export function AuthProvider({ children }) {
     };
   }, [restoreSession]);
 
-  // -------------------------------------------------------------------------
-  // Login
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // LOGIN
+  // ==========================================================
 
   const login = useCallback(
     async (email, password) => {
@@ -376,7 +387,7 @@ export function AuthProvider({ children }) {
 
       validateAuthResponse(data, "CLIENT_INVALID_LOGIN_RESPONSE");
 
-      // Ignore login responses from outdated requests.
+      // Ignore outdated login responses.
       if (
         attempt !== loginAttemptRef.current ||
         currentVersion !== sessionVersionRef.current
@@ -387,27 +398,24 @@ export function AuthProvider({ children }) {
         );
       }
 
-      // Persist the refresh token before marking
-      // the user as authenticated.
+      // Persist credentials before applying authentication.
       writeRefreshToken(data.refreshToken);
 
-      // Invalidate any previous authentication session.
       invalidateRefreshSession();
       sessionVersionRef.current += 1;
 
       applyAuth(data);
       setLoading(false);
 
-      // Preserve the existing login() return contract.
-      // LoginPage will handle role-based navigation.
+      // LoginPage handles role-aware destination selection.
       return data.user;
     },
     [applyAuth],
   );
 
-  // -------------------------------------------------------------------------
-  // Logout
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // LOGOUT
+  // ==========================================================
 
   const logout = useCallback(async () => {
     let refreshToken = null;
@@ -415,21 +423,18 @@ export function AuthProvider({ children }) {
     try {
       refreshToken = readRefreshToken();
     } catch {
-      // Logout must still work if storage is unavailable.
+      // Local logout must still work.
     }
 
-    // Immediately clear local authentication.
-    // Do not wait for the backend logout request.
+    // Clear authentication immediately.
     clearAuth();
 
+    // Explicit logout does not preserve the previous route.
     uiRef.current.navigate("/login", {
       replace: true,
     });
 
     // Best-effort backend session revocation.
-    //
-    // The backend logout endpoint is idempotent.
-    // A connectivity failure must not prevent local logout.
     if (refreshToken) {
       void api
         .post("/auth/logout", {
@@ -441,16 +446,14 @@ export function AuthProvider({ children }) {
     }
   }, [clearAuth]);
 
-  // -------------------------------------------------------------------------
-  // Manual token refresh
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // MANUAL TOKEN REFRESH
+  // ==========================================================
 
   const refresh = useCallback(async () => {
     const currentVersion = sessionVersionRef.current;
 
     try {
-      // Never issue a direct POST /auth/refresh here.
-      // All refresh operations must share the singleton.
       const data = await refreshTokens();
 
       if (currentVersion !== sessionVersionRef.current) {
@@ -476,7 +479,7 @@ export function AuthProvider({ children }) {
       if (isSessionFailure(error)) {
         endSession(getSessionFailureMessage(info.errorCode));
       } else {
-        // Preserve the current session on transient failures.
+        // Preserve authentication on temporary failures.
         setSessionError(info);
       }
 
@@ -484,22 +487,22 @@ export function AuthProvider({ children }) {
     }
   }, [endSession]);
 
-  // -------------------------------------------------------------------------
-  // Retry session restoration
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // RETRY SESSION RESTORATION
+  // ==========================================================
 
   const retrySession = useCallback(() => {
     return restoreSession();
   }, [restoreSession]);
 
-  // -------------------------------------------------------------------------
-  // Update authenticated user profile
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // UPDATE AUTHENTICATED PROFILE
+  // ==========================================================
 
   const setUser = useCallback((updatedUser) => {
     setUserState((currentUser) => {
       // A delayed profile response must not restore
-      // a user after logout.
+      // authentication after logout.
       if (!currentUser) {
         return currentUser;
       }
@@ -514,7 +517,7 @@ export function AuthProvider({ children }) {
       }
 
       // Prevent another user's profile from replacing
-      // the authenticated user's information.
+      // the current user's information.
       if (
         nextUser.id != null &&
         String(nextUser.id) !== String(currentUser.id)
@@ -522,8 +525,7 @@ export function AuthProvider({ children }) {
         return currentUser;
       }
 
-      // Profile update responses may contain only
-      // name and phone. Preserve authentication fields.
+      // Preserve identity and role for partial profile updates.
       return {
         ...currentUser,
         ...nextUser,
@@ -533,9 +535,9 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  // -------------------------------------------------------------------------
-  // Derived authentication state
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // DERIVED AUTHENTICATION STATE
+  // ==========================================================
 
   const isAuthenticated = Boolean(user && accessToken);
 
@@ -545,35 +547,30 @@ export function AuthProvider({ children }) {
   const isStaff = role === "STAFF";
   const isAdmin = role === "ADMIN";
 
-  // -------------------------------------------------------------------------
-  // Context value
-  // -------------------------------------------------------------------------
+  // ==========================================================
+  // CONTEXT VALUE
+  // ==========================================================
 
   const value = useMemo(
     () => ({
-      // Existing authentication state.
       user,
       accessToken,
       loading,
 
-      // Additional authentication state.
       isLoading: loading,
       isAuthenticated,
       sessionError,
 
-      // Role-based authorization helpers.
       role,
       isCustomer,
       isStaff,
       isAdmin,
 
-      // Existing methods.
       login,
       logout,
       refresh,
       setUser,
 
-      // Additional methods.
       refreshSession: refresh,
       retrySession,
     }),
@@ -598,9 +595,9 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-// ---------------------------------------------------------------------------
-// Authentication hook
-// ---------------------------------------------------------------------------
+// ============================================================
+// AUTHENTICATION HOOK
+// ============================================================
 
 export function useAuth() {
   const context = useContext(AuthContext);

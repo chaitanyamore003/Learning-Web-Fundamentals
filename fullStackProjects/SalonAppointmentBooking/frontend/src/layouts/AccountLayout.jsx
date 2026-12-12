@@ -7,18 +7,31 @@ import TopNav from "../components/layout/TopNav";
 
 import "../styles/blissora-ui.css";
 
-// ---------------------------------------------------------------------------
 // Account navigation
-// ---------------------------------------------------------------------------
+const OVERVIEW_TAB = {
+  to: "/account",
+  label: "Overview",
+  description: "Your account at a glance",
+  icon: "overview",
+  end: true,
+};
 
-const TABS = [
+const CUSTOMER_TABS = [
   {
-    to: "/account",
-    label: "Overview",
-    description: "Your account at a glance",
-    icon: "overview",
-    end: true,
+    to: "/account/appointments",
+    label: "My appointments",
+    description: "View and manage bookings",
+    icon: "calendar",
   },
+  {
+    to: "/account/reviews",
+    label: "My reviews",
+    description: "Manage your feedback",
+    icon: "star",
+  },
+];
+
+const SETTINGS_TABS = [
   {
     to: "/account/profile",
     label: "Profile",
@@ -55,10 +68,7 @@ const FOCUS_CLASSES = `
   focus-visible:ring-offset-2
 `;
 
-// ---------------------------------------------------------------------------
 // Account icons
-// ---------------------------------------------------------------------------
-
 function AccountIcon({ name, className = "h-5 w-5" }) {
   return (
     <svg
@@ -80,6 +90,18 @@ function AccountIcon({ name, className = "h-5 w-5" }) {
           <rect x="3" y="14" width="7" height="7" rx="1.5" />
           <rect x="14" y="14" width="7" height="7" rx="1.5" />
         </>
+      )}
+
+      {name === "calendar" && (
+        <>
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M16 3v4M8 3v4M3 10h18" />
+          <path d="m9 15 2 2 4-4" />
+        </>
+      )}
+
+      {name === "star" && (
+        <path d="m12 3 2.8 5.7 6.3.9-4.55 4.45 1.07 6.3L12 17.4l-5.62 2.95 1.07-6.3L2.9 9.6l6.3-.9L12 3Z" />
       )}
 
       {name === "profile" && (
@@ -118,10 +140,7 @@ function AccountIcon({ name, className = "h-5 w-5" }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // Individual navigation item
-// ---------------------------------------------------------------------------
-
 function AccountNavItem({ to, label, description, icon, end }) {
   return (
     <NavLink
@@ -138,15 +157,14 @@ function AccountNavItem({ to, label, description, icon, end }) {
           "transition-colors duration-200",
           "motion-reduce:transition-none",
 
-          // Desktop layout
+          // Desktop navigation
           "lg:min-h-[68px] lg:flex-row",
           "lg:justify-start lg:gap-3",
           "lg:px-3 lg:text-left lg:text-sm",
 
-          // Navigation state
           isActive
-            ? "border-brand-accent/60 bg-brand-soft text-brand"
-            : "border-transparent text-muted hover:bg-canvas hover:text-ink",
+            ? "border-brand-accent/60 bg-brand-soft !text-brand"
+            : "border-transparent !text-muted hover:bg-canvas hover:!text-ink",
         ].join(" ")
       }
     >
@@ -168,7 +186,7 @@ function AccountNavItem({ to, label, description, icon, end }) {
           </span>
 
           <span className="min-w-0 lg:flex-1">
-            <span className="block">{label}</span>
+            <span className="block break-words leading-5">{label}</span>
 
             <span
               className="
@@ -194,16 +212,20 @@ function AccountNavItem({ to, label, description, icon, end }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // Shared account sidebar
-// ---------------------------------------------------------------------------
-
 function AccountSidebar({ user }) {
   const role = user?.role;
+  const isCustomer = role === "CUSTOMER";
 
   const roleConfig = Object.hasOwn(ROLE_CONFIG, role)
     ? ROLE_CONFIG[role]
     : { label: "Your account", workspace: null };
+
+  const tabs = [
+    OVERVIEW_TAB,
+    ...(isCustomer ? CUSTOMER_TABS : []),
+    ...SETTINGS_TABS,
+  ];
 
   const name = user?.name?.trim() || "Blissora member";
 
@@ -218,19 +240,19 @@ function AccountSidebar({ user }) {
   return (
     <aside className="min-w-0">
       {/* Account heading */}
-      <div className="mb-6">
+      <div className="mb-6 flex flex-col gap-2">
         <p
           className="
             text-[11px] font-semibold uppercase
             tracking-eyebrow text-brand
           "
         >
-          Account settings
+          {isCustomer ? "Your personal space" : "Account settings"}
         </p>
 
         <p
           className="
-            mt-2 font-display text-[30px]
+            font-display text-[30px]
             font-extrabold leading-tight
             tracking-headline text-ink
           "
@@ -238,8 +260,10 @@ function AccountSidebar({ user }) {
           Your account.
         </p>
 
-        <p className="mt-2 text-sm leading-6 text-muted">
-          Manage your personal information and account security.
+        <p className="text-sm leading-6 text-muted">
+          {isCustomer
+            ? "Manage your appointments, reviews and personal information."
+            : "Manage your personal information and account security."}
         </p>
       </div>
 
@@ -275,17 +299,18 @@ function AccountSidebar({ user }) {
         <AccountIcon name="shield" className="h-5 w-5 shrink-0 text-brand" />
       </div>
 
-      {/* Shared account navigation */}
+      {/* Role-aware account navigation */}
       <nav
         aria-label="Account sections"
-        className="
-          grid grid-cols-3 gap-1.5
-          rounded-card border border-line
-          bg-surface p-2 shadow-soft
-          lg:grid-cols-1
-        "
+        className={[
+          "grid grid-cols-3 gap-1.5",
+          "rounded-card border border-line",
+          "bg-surface p-2 shadow-soft",
+          isCustomer ? "sm:grid-cols-5" : "",
+          "lg:grid-cols-1",
+        ].join(" ")}
       >
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <AccountNavItem key={tab.to} {...tab} />
         ))}
       </nav>
@@ -369,10 +394,7 @@ function AccountSidebar({ user }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // Account layout
-// ---------------------------------------------------------------------------
-
 export default function AccountLayout() {
   const { user } = useAuth();
 
@@ -420,7 +442,6 @@ export default function AccountLayout() {
             lg:gap-12 xl:gap-16
           "
         >
-          {/* Account sidebar */}
           <AccountSidebar user={user} />
 
           {/* Nested account page */}

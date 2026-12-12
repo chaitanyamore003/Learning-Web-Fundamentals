@@ -4,6 +4,8 @@ import { Routes, Route } from "react-router-dom";
 import RootLayout from "../layouts/RootLayout";
 import AccountLayout from "../layouts/AccountLayout";
 import AuthLayout from "../layouts/AuthLayout";
+import StaffLayout from "../layouts/StaffLayout";
+import AdminLayout from "../layouts/AdminLayout";
 
 // Authentication and authorization guards
 import RequireAuth from "../components/auth/RequireAuth";
@@ -35,22 +37,44 @@ import AccountPage from "../pages/account/AccountPage";
 import ProfilePage from "../pages/account/ProfilePage";
 import PasswordPage from "../pages/account/PasswordPage";
 
-// Temporary role-specific workspace
-import WorkspacePage from "../pages/workspace/WorkspacePage";
+// Customer account pages
+import AppointmentsPage from "../pages/account/AppointmentsPage";
+import AppointmentDetailsPage from "../pages/account/AppointmentDetailsPage";
+import ReviewsPage from "../pages/account/ReviewsPage";
+
+// Staff workspace pages
+import StaffDashboardPage from "../pages/staff/StaffDashboardPage";
+import StaffAppointmentsPage from "../pages/staff/StaffAppointmentsPage";
+import StaffAppointmentDetailsPage from "../pages/staff/StaffAppointmentDetailsPage";
+import StaffReviewsPage from "../pages/staff/StaffReviewsPage";
+
+// Administrator workspace pages
+import AdminDashboardPage from "../pages/admin/AdminDashboardPage";
+import AdminUsersPage from "../pages/admin/AdminUsersPage";
+import AdminServicesPage from "../pages/admin/AdminServicesPage";
+import AdminStaffPage from "../pages/admin/AdminStaffPage";
+import AdminAppointmentsPage from "../pages/admin/AdminAppointmentsPage";
+import AdminAppointmentDetailsPage from "../pages/admin/AdminAppointmentDetailsPage";
+import AdminSchedulingPage from "../pages/admin/AdminSchedulingPage";
 
 export default function AppRoutes() {
   return (
     <Routes>
-      {/* Public routes */}
+      {/* ======================================================
+          PUBLIC ROUTES
+      ====================================================== */}
+
       <Route element={<RootLayout />}>
         <Route index element={<LandingPage />} />
 
         {/* Treatment catalog */}
         <Route path="services" element={<ServicePage />} />
+
         <Route path="services/:id" element={<ServiceDetailsPage />} />
 
-        {/* Salon professionals */}
+        {/* Public salon professionals */}
         <Route path="staff" element={<StaffPage />} />
+
         <Route path="staff/:id" element={<StaffDetailsPage />} />
 
         {/* Public booking selection */}
@@ -72,7 +96,10 @@ export default function AppRoutes() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
-      {/* Shared authenticated account routes */}
+      {/* ======================================================
+          AUTHENTICATED ACCOUNT ROUTES
+      ====================================================== */}
+
       <Route
         path="account"
         element={
@@ -81,12 +108,84 @@ export default function AppRoutes() {
           </RequireAuth>
         }
       >
+        {/* Shared account settings */}
         <Route index element={<AccountPage />} />
+
         <Route path="profile" element={<ProfilePage />} />
+
         <Route path="password" element={<PasswordPage />} />
+
+        {/* Customer-only account management */}
+        <Route element={<RequireRole allowedRoles={["CUSTOMER"]} />}>
+          <Route path="appointments" element={<AppointmentsPage />} />
+
+          <Route path="appointments/:id" element={<AppointmentDetailsPage />} />
+
+          <Route path="reviews" element={<ReviewsPage />} />
+        </Route>
       </Route>
 
-      {/* Authenticated role-specific routes */}
+      {/* ======================================================
+          STAFF WORKSPACE
+      ====================================================== */}
+
+      <Route element={<RequireAuth />}>
+        <Route element={<RequireRole allowedRoles={["STAFF"]} />}>
+          <Route path="staff" element={<StaffLayout />}>
+            <Route path="dashboard" element={<StaffDashboardPage />} />
+
+            <Route path="appointments" element={<StaffAppointmentsPage />} />
+
+            <Route
+              path="appointments/:id"
+              element={<StaffAppointmentDetailsPage />}
+            />
+
+            <Route path="reviews" element={<StaffReviewsPage />} />
+          </Route>
+        </Route>
+      </Route>
+
+      {/* ======================================================
+          ADMINISTRATOR WORKSPACE
+      ====================================================== */}
+
+      <Route element={<RequireAuth />}>
+        <Route element={<RequireRole allowedRoles={["ADMIN"]} />}>
+          <Route path="admin" element={<AdminLayout />}>
+            {/* Dashboard */}
+            <Route index element={<AdminDashboardPage />} />
+
+            {/* User management */}
+            <Route path="users" element={<AdminUsersPage />} />
+
+            {/* Treatment management */}
+            <Route path="services" element={<AdminServicesPage />} />
+
+            {/* Staff management */}
+            <Route path="staff" element={<AdminStaffPage />} />
+
+            {/* Appointment management */}
+            <Route path="appointments" element={<AdminAppointmentsPage />} />
+
+            <Route
+              path="appointments/:id"
+              element={<AdminAppointmentDetailsPage />}
+            />
+
+            {/* Scheduling management */}
+            <Route path="scheduling" element={<AdminSchedulingPage />} />
+
+            {/* Administrator workspace fallback */}
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Route>
+      </Route>
+
+      {/* ======================================================
+          CUSTOMER BOOKING CONFIRMATION
+      ====================================================== */}
+
       <Route
         element={
           <RequireAuth>
@@ -94,22 +193,11 @@ export default function AppRoutes() {
           </RequireAuth>
         }
       >
-        {/* Customer routes */}
         <Route element={<RequireRole allowedRoles={["CUSTOMER"]} />}>
           <Route
             path="booking/confirmation"
             element={<BookingConfirmationPage />}
           />
-        </Route>
-
-        {/* Administrator routes */}
-        <Route element={<RequireRole allowedRoles={["ADMIN"]} />}>
-          <Route path="admin" element={<WorkspacePage />} />
-        </Route>
-
-        {/* Staff routes */}
-        <Route element={<RequireRole allowedRoles={["STAFF"]} />}>
-          <Route path="staff/dashboard" element={<WorkspacePage />} />
         </Route>
       </Route>
     </Routes>
